@@ -50,8 +50,15 @@ const fakeClient = (...texts: string[]) => {
   return { client: clientWith(generate), generate };
 };
 
-const prompt = { system: "sys", user: "user" };
-const context = (signal = new AbortController().signal) => ({ signal, correlationId: "id-1" });
+const prompt = { system: "SYS-SENTINEL-1", user: "USER-SENTINEL-2" };
+const context = (
+  signal = new AbortController().signal,
+  remainingMs: number = API.requestTimeoutMs,
+) => ({
+  signal,
+  correlationId: "id-1",
+  deadline: Date.now() + remainingMs,
+});
 const quiet = createLogger(() => undefined);
 const busy = (retryAfterMs?: number): UpstreamError =>
   new UpstreamError("busy", "busy", retryAfterMs === undefined ? {} : { retryAfterMs });
@@ -69,9 +76,9 @@ describe("createPlanWriter request", () => {
     ).resolves.toEqual(makeContent());
     expect(generate).toHaveBeenCalledExactlyOnceWith({
       model: API.geminiModel,
-      contents: "user",
+      contents: "USER-SENTINEL-2",
       config: {
-        systemInstruction: "sys",
+        systemInstruction: "SYS-SENTINEL-1",
         responseMimeType: "application/json",
         responseJsonSchema: toGeminiResponseSchema(GeneratedPlanSchema),
         safetySettings: [
@@ -107,7 +114,7 @@ describe("createPlanWriter request", () => {
       context(),
     );
     expect(lines[0]).toContain('"operation":"refine"');
-    expect(lines[0]).not.toContain("user");
+    expect(lines.join("\n")).not.toMatch(/SENTINEL/);
   });
 });
 
@@ -136,6 +143,7 @@ describe("createPlanWriter retries", () => {
     await expect(write("generate", prompt, context())).resolves.toEqual(makeContent());
     expect(sleep).toHaveBeenCalledExactlyOnceWith(
       API.geminiBusyRetryDelayMs * (1 - API.retryJitterRatio),
+      expect.any(AbortSignal),
     );
   });
 
@@ -147,7 +155,7 @@ describe("createPlanWriter retries", () => {
       prompt,
       context(),
     );
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(2_000);
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(2_000, expect.any(AbortSignal));
   });
 
   it("does not retry a busy model that asks for a longer pause than the request can spare", async () => {
@@ -195,10 +203,100 @@ describe("createPlanWriter retries", () => {
     const controller = new AbortController();
     controller.abort();
     const { client, generate } = fakeClient("{", "{");
+    const sleep = vi.fn(() => Promise.resolve());
     await expect(
-      createPlanWriter(client, { logger: quiet })("generate", prompt, context(controller.signal)),
+      createPlanWriter(client, { logger: quiet, sleep })(
+        "generate",
+        prompt,
+        context(controller.signal),
+      ),
     ).rejects.toMatchObject({ code: "malformed" });
     expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a malformed reply when too little of the request's time remains", async () => {
+    const { client, generate } = fakeClient("{", JSON.stringify(makeContent()));
+    await expect(
+      createPlanWriter(client, { logger: quiet })(
+        "generate",
+        prompt,
+        context(undefined, API.geminiMinRetryBudgetMs - 1),
+      ),
+    ).rejects.toMatchObject({ code: "malformed" });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the busy pause when the request is cancelled", async () => {
+    const sleep = vi.fn(() => Promise.resolve());
+    const generate = vi.fn().mockRejectedValueOnce(busy()).mockResolvedValueOnce(PLAN_REPLY());
+    const signal = new AbortController().signal;
+    await createPlanWriter(clientWith(generate), { logger: quiet, sleep })(
+      "generate",
+      prompt,
+      context(signal),
+    );
+    expect(sleep).toHaveBeenCalledWith(expect.any(Number), signal);
+  });
+});
+
+describe("createPlanWriter gate", () => {
+  const recordingGate = (refuse?: UpstreamError) => {
+    const events: string[] = [];
+    return {
+      events,
+      gate: {
+        enter: () => {
+          if (refuse !== undefined) {
+            throw refuse;
+          }
+          events.push("enter");
+          return () => {
+            events.push("release");
+          };
+        },
+        charge: () => {
+          events.push("charge");
+        },
+      },
+    };
+  };
+
+  it("holds one slot for the whole request and charges every model call", async () => {
+    const { gate, events } = recordingGate();
+    const { client } = fakeClient("{", JSON.stringify(makeContent()));
+    await createPlanWriter(client, { logger: quiet, gate })("generate", prompt, context());
+    expect(events).toEqual(["enter", "charge", "charge", "release"]);
+  });
+
+  it("makes no model call when the gate refuses", async () => {
+    const refused = busy(5_000);
+    const { gate } = recordingGate(refused);
+    const { client, generate } = fakeClient(JSON.stringify(makeContent()));
+    await expect(
+      createPlanWriter(client, { logger: quiet, gate })("generate", prompt, context()),
+    ).rejects.toBe(refused);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the slot until the deadline when the client abandons a running call", async () => {
+    const { gate, events } = recordingGate();
+    const controller = new AbortController();
+    const generate = vi.fn(() => {
+      controller.abort();
+      return Promise.reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+    });
+    const sleep = vi.fn((ms: number) => {
+      events.push(`hold ${String(ms > 0)}`);
+      return Promise.resolve();
+    });
+    await expect(
+      createPlanWriter(clientWith(generate), { logger: quiet, gate, sleep })(
+        "generate",
+        prompt,
+        context(controller.signal),
+      ),
+    ).rejects.toMatchObject({ code: "timeout" });
+    expect(events).toEqual(["enter", "charge", "hold true", "release"]);
   });
 });
 

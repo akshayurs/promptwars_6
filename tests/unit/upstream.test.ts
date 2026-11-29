@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { API } from "@/lib/constants";
-import { UpstreamError, untilAborted, withJitter } from "@/lib/upstream";
+import { UpstreamError, untilAborted, wait, withJitter } from "@/lib/upstream";
 
 describe("UpstreamError", () => {
   it("carries the upstream status and retry hint when given", () => {
@@ -15,6 +15,34 @@ describe("UpstreamError", () => {
       upstreamStatus: undefined,
       retryAfterMs: undefined,
     });
+  });
+});
+
+describe("wait", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("resolves after the delay", async () => {
+    vi.useFakeTimers();
+    let done = false;
+    const pending = wait(1_000).then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(done).toBe(true);
+  });
+
+  it("ends early when the signal aborts", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const pending = wait(60_000, controller.signal);
+    controller.abort();
+    await expect(pending).resolves.toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

@@ -8,8 +8,9 @@ import {
 } from "@google/genai";
 
 import { API, SECOND_MS } from "@/lib/constants";
+import { sanitizeText } from "@/lib/sanitize";
 import { LenientPlanContentSchema, type PlanContent } from "@/lib/schema/plan";
-import { UpstreamError } from "@/lib/upstream";
+import { UpstreamError, withJitter } from "@/lib/upstream";
 
 const SERVICE_UNAVAILABLE = "The planning service is unavailable";
 
@@ -21,15 +22,35 @@ const stoppedEarly = (response: GenerateContentResponse): boolean => {
   return promptBlocked || (finishReason !== undefined && finishReason !== FinishReason.STOP);
 };
 
-// The prompt forbids links; any the model writes anyway are dropped before the text is shown.
-const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+/giu;
+// The prompt forbids links and contact details; any the model writes anyway are dropped before
+// the text is shown or shared. Covers schemes (also defanged "hxxps"), bare domains on common
+// TLDs (also "evil[.]com"), emails and phone numbers written with + or - / . separators.
+const DOT = String.raw`(?:\.|\[\.\]|\(\.\))`;
+const TLD = "(?:com|org|net|info|biz|io|co|in|uk|us|gov|edu|me|app|xyz|ly|ai|to|site|online|ru|cn)";
+const CONTACT = new RegExp(
+  [
+    String.raw`\b[a-z][a-z0-9+.-]*:\/\/\S+`,
+    String.raw`\bwww${DOT}\S+`,
+    String.raw`[\w.+-]+@[\w-]+(?:${DOT}[\w-]+)+`,
+    String.raw`\b[a-z0-9-]+(?:${DOT}[a-z0-9-]+)*${DOT}${TLD}\b(?:\/\S*)?`,
+    String.raw`\+\d[\d\s().-]{6,}\d`,
+    String.raw`\b\d{3,5}[.-]\d{3,4}[.-]\d{3,4}\b`,
+  ].join("|"),
+  "giu",
+);
 const REPEATED_SPACES = /[ \t]{2,}/gu;
 
-const withoutLinks = (_key: string, value: unknown): unknown =>
-  typeof value === "string" ? value.replace(LINK, "").replace(REPEATED_SPACES, " ").trim() : value;
+// Model text is cleaned like user text: no control or invisible bidi characters, no links.
+const cleanText = (_key: string, value: unknown): unknown =>
+  typeof value === "string"
+    ? sanitizeText(value, { multiline: true })
+        .replace(CONTACT, "")
+        .replace(REPEATED_SPACES, " ")
+        .trim()
+    : value;
 
 /**
- * Parses one model reply, dropping any links from its text; safety blocks and early stops are
+ * Parses one model reply, cleaning its text of invisible characters, links and contact details; safety blocks and early stops are
  * upstream failures, not retried.
  */
 export const parseGenerated = (response: GenerateContentResponse): PlanContent => {
@@ -42,7 +63,7 @@ export const parseGenerated = (response: GenerateContentResponse): PlanContent =
   }
   let candidate: unknown;
   try {
-    candidate = JSON.parse(text, withoutLinks);
+    candidate = JSON.parse(text, cleanText);
   } catch {
     throw new UpstreamError("malformed", "The model returned invalid JSON");
   }
@@ -61,7 +82,8 @@ const retryHint = (message: string): number | undefined => {
   return seconds === undefined ? undefined : Math.ceil(Number(seconds) * SECOND_MS);
 };
 
-/** Maps SDK, abort and parse failures onto the typed upstream errors the routes understand. */
+/** Maps SDK, abort and parse failures onto the typed upstream errors the routes understand. * @internal Exported for focused tests; the writer reaches it through `pauseBeforeRetry`.
+ */
 export const toGenerationError = (error: unknown): UpstreamError => {
   if (error instanceof UpstreamError) {
     return error;
@@ -91,3 +113,37 @@ export const usageFields = (
   thoughtTokens: usage?.thoughtsTokenCount ?? 0,
   totalTokens: usage?.totalTokenCount ?? 0,
 });
+
+/**
+ * Pause before retrying, or undefined when the failure is not worth retrying in this request:
+ * malformed replies retry at once; a busy model after its own hint or a jittered default, unless
+ * it asks for longer than the request can spare.
+ */
+const retryDelay = (failure: UpstreamError, random: () => number): number | undefined => {
+  if (failure.code === "malformed") {
+    return 0;
+  }
+  if (failure.code !== "busy") {
+    return undefined;
+  }
+  const hinted = failure.retryAfterMs ?? withJitter(API.geminiBusyRetryDelayMs, random);
+  return hinted <= API.geminiMaxBusyRetryDelayMs ? hinted : undefined;
+};
+
+type RetryState = { attempt: number; remainingMs: number; aborted: boolean };
+
+/** Pause before the next attempt; rethrows the failure when a retry cannot pay off. */
+export const pauseBeforeRetry = (
+  error: unknown,
+  { attempt, remainingMs, aborted }: RetryState,
+  random: () => number,
+): number => {
+  const failure = toGenerationError(error);
+  const delayMs = retryDelay(failure, random);
+  // A retry is only worth starting when it can finish before the request's deadline.
+  const affordable = delayMs !== undefined && remainingMs - delayMs >= API.geminiMinRetryBudgetMs;
+  if (!affordable || attempt > API.geminiRetries || aborted) {
+    throw failure;
+  }
+  return delayMs;
+};

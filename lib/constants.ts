@@ -1,3 +1,8 @@
+export const SECOND_MS = 1_000;
+export const MINUTE_MS = 60 * SECOND_MS;
+export const DAY_MS = 24 * 60 * MINUTE_MS;
+export const HTTP_TOO_MANY_REQUESTS = 429;
+
 export const TRAVEL_MODES = [
   "walk",
   "cycle",
@@ -69,11 +74,34 @@ export const LIMITS = {
   coordinateDecimals: 2,
 } as const;
 
+/** Most client keys any per-client limiter remembers. */
+const RATE_LIMIT_MAX_KEYS = 10_000;
+
 export const API = {
   requestTimeoutMs: 45_000,
-  modelRateLimit: { capacity: 10, refillPerSecond: 0.2, maxKeys: 10_000 },
-  dataRateLimit: { capacity: 30, refillPerSecond: 1, maxKeys: 10_000 },
-  cspReportRateLimit: { capacity: 20, refillPerSecond: 0.5, maxKeys: 10_000 },
+  modelRateLimit: { capacity: 10, refillPerSecond: 0.2, maxKeys: RATE_LIMIT_MAX_KEYS },
+  dataRateLimit: { capacity: 30, refillPerSecond: 1, maxKeys: RATE_LIMIT_MAX_KEYS },
+  cspReportRateLimit: { capacity: 20, refillPerSecond: 0.5, maxKeys: RATE_LIMIT_MAX_KEYS },
+  /**
+   * One strict bucket shared by every caller without a trusted address (no Vercel header and
+   * TRUST_PROXY_HEADERS unset), so limits fail closed instead of being skipped.
+   */
+  unidentifiedRateLimit: {
+    model: { capacity: 4, refillPerSecond: 0.05, maxKeys: 1 },
+    data: { capacity: 20, refillPerSecond: 0.5, maxKeys: 1 },
+    cspReport: { capacity: 10, refillPerSecond: 0.1, maxKeys: 1 },
+  },
+  /** Plans and refinements one client (or all unidentified callers together) may run per UTC day. */
+  dailyModelRequestsPerClient: 30,
+  /**
+   * Time limits for stages of a request: the body's arrival, and an air lookup on the way to a
+   * model call (which keeps the rest of the request's time for the model).
+   */
+  stageTimeoutMs: { body: 10_000, planAir: 10_000 },
+  /** A retry only starts when at least this much of the request budget remains. */
+  geminiMinRetryBudgetMs: 25_000,
+  /** Process-wide air-data requests at once and per UTC day (Open-Meteo allows 10,000 calls). */
+  dataCapacity: { maxConcurrent: 32, dailyBudget: 20_000 },
   rateLimitSweepIntervalMs: 1_000,
   ipv6KeyPrefixBits: 64,
   maxInFlightPerClient: 2,
@@ -81,11 +109,10 @@ export const API = {
   busyRetryAfterSeconds: 5,
   /** Process-wide cap on model generations running at once. */
   maxConcurrentGenerations: 8,
-  /** Process-wide model requests per UTC day; DAILY_MODEL_BUDGET overrides it (0 turns them off). */
+  /** Process-wide model calls (retries included) per UTC day; DAILY_MODEL_BUDGET overrides it. */
   dailyModelBudget: 2_000,
   maxDailyModelBudget: 1_000_000,
   geminiModel: "gemini-2.5-flash",
-  maxModelIdChars: 64,
   geminiMaxOutputTokens: 12_288,
   geminiThinkingBudget: 512,
   geminiTemperature: { generate: 0.6, refine: 0.3 },
@@ -96,7 +123,7 @@ export const API = {
   geminiMaxBusyRetryDelayMs: 5_000,
   /** Share of a retry delay that is randomised so concurrent retries spread out. */
   retryJitterRatio: 0.5,
-  geminiBusyStatuses: [429, 503],
+  geminiBusyStatuses: [HTTP_TOO_MANY_REQUESTS, 503],
   /** Random suffix on prompt data-block tags, so user text cannot guess the closing tag. */
   promptBoundaryChars: 12,
 } as const;
@@ -109,9 +136,9 @@ export const OPEN_METEO = {
   retries: 1,
   retryDelayMs: 300,
   forecastDays: 2,
-  cacheTtlMs: 15 * 60_000,
+  cacheTtlMs: 15 * MINUTE_MS,
   cacheMaxEntries: 500,
-  placeCacheTtlMs: 24 * 60 * 60_000,
+  placeCacheTtlMs: DAY_MS,
   placeCacheMaxEntries: 1_000,
   attribution: "Open-Meteo (CAMS air quality, weather models)",
 } as const;
@@ -151,8 +178,6 @@ export const PURIFIER = {
 
 export const WEEKS_PER_YEAR = 52;
 export const PERCENT = 100;
-export const SECOND_MS = 1_000;
-export const DAY_MS = 24 * 60 * 60 * SECOND_MS;
 /** 128-bit CSP nonces. */
 export const CSP_NONCE_BYTES = 16;
 

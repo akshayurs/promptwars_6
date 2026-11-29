@@ -1,5 +1,7 @@
 import "server-only";
 
+import { systemClock, type Clock } from "@/lib/dates";
+
 type Level = "info" | "warn" | "error";
 type Fields = Record<string, string | number | boolean>;
 type Sink = (line: string) => void;
@@ -14,10 +16,7 @@ export type Logger = Record<Level, (message: string, fields?: Fields) => void>;
  * Structured JSON-lines logger; fields must never carry request bodies, plans or prompts.
  * @internal Exported so tests can capture or silence log lines; the app uses `logger`.
  */
-export const createLogger = (
-  sink: Sink = defaultSink,
-  now: () => Date = () => new Date(),
-): Logger => {
+export const createLogger = (sink: Sink = defaultSink, now: Clock = systemClock): Logger => {
   const emit = (level: Level, message: string, fields: Fields = {}): void => {
     // Reserved keys are written last so no field can overwrite them.
     sink(JSON.stringify({ ...fields, time: now().toISOString(), level, message }));

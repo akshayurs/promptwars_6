@@ -46,7 +46,7 @@ describe("createJsonFetcher", () => {
     );
     expect(error).toMatchObject({ code: "upstream", upstreamStatus: 500 });
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(OPEN_METEO.retryDelayMs);
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(OPEN_METEO.retryDelayMs, expect.any(AbortSignal));
   });
 
   it("recovers when the retry succeeds", async () => {
@@ -123,6 +123,21 @@ describe("createJsonFetcher", () => {
     await expect(createJsonFetcher(fetch)("https://x.test", Schema, signal())).resolves.toEqual({
       value: 1,
     });
+  });
+
+  it("gives up on a hung upstream once the per-attempt timeout fires, and retries once", async () => {
+    const fetch = vi.fn<FetchLike>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            reject(init.signal?.reason as Error);
+          });
+        }),
+    );
+    const fetcher = createJsonFetcher(fetch, { sleep: noWait(), timeoutMs: 5 });
+    const error = await failWith(fetcher("https://x.test", Schema, signal()));
+    expect(error.code).toBe("timeout");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it.each(["AbortError", "TimeoutError"])("maps %s to a timeout", async (name) => {

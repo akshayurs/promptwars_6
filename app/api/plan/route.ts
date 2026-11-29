@@ -1,4 +1,4 @@
-import { modelGuards, service } from "@/lib/api/deps";
+import { modelGuards, planService } from "@/lib/api/modelDeps";
 import { createJsonRoute } from "@/lib/api/route";
 import { PlanRequestSchema } from "@/lib/schema/api";
 
@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 export const POST = createJsonRoute({
   schema: PlanRequestSchema,
-  execute: (request, context) => service.plan(request, context),
+  execute: (request, context) => planService.plan(request, context),
   guards: modelGuards,
 });
 export { DELETE, GET, OPTIONS, PATCH, PUT } from "@/lib/api/postOnly";

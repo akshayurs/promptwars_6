@@ -14,6 +14,12 @@ export const CROSS_SITE: Rejection = {
   message: "Cross-site requests are not allowed",
 };
 
+export const BODY_TIMEOUT: Rejection = {
+  status: 408,
+  reason: "body_timeout",
+  message: "The request body took too long to arrive.",
+};
+
 /** 429 with Retry-After and the caller's RateLimit fields. */
 export const rateLimited = (
   decision: RateLimitDecision,

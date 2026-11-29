@@ -48,6 +48,21 @@ describe("describeHousehold", () => {
     expect(lines.Pets).toBe("no");
   });
 
+  it.each([
+    [{ heating: "coal", cookingFuel: "lpg" }, "yes"],
+    [{ heating: "wood", cookingFuel: "electric" }, "yes"],
+    [{ heating: "kerosene", cookingFuel: "lpg" }, "yes"],
+    [{ heating: "gas", cookingFuel: "lpg" }, "yes"],
+    [{ heating: "electric", cookingFuel: "biomass" }, "yes"],
+    [{ heating: "none", cookingFuel: "kerosene" }, "yes"],
+    [{ heating: "electric", cookingFuel: "piped-gas" }, "no"],
+    [{ heating: "none", cookingFuel: "electric" }, "no"],
+  ] as const)("flags indoor fuel burning for %o as %s", (fuels, expected) => {
+    const intake = makeIntake();
+    const lines = describeHousehold({ ...intake, home: { ...intake.home, ...fuels } });
+    expect(lines["Burns fuel indoors (carbon-monoxide risk)"]).toBe(expected);
+  });
+
   it("describes a household without regular trips", () => {
     const intake = makeIntake();
     const lines = describeHousehold({

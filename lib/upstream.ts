@@ -26,12 +26,18 @@ export class UpstreamError extends Error {
   }
 }
 
-/** Waits before a retry; injectable so tests do not wait. */
-export type Sleep = (ms: number) => Promise<void>;
+/** Waits before a retry, ending early when `signal` aborts; injectable so tests do not wait. */
+export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 
-export const wait: Sleep = (ms) =>
+export const wait: Sleep = (ms, signal) =>
   new Promise((resolve) => {
-    setTimeout(resolve, ms);
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
   });
 
 /** Spreads a retry delay over [delay × (1 − ratio), delay] so concurrent retries do not align. */

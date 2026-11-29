@@ -54,17 +54,40 @@ describe("parseGenerated", () => {
     expect(codeOf(() => parseGenerated(cut))).toBe("upstream");
   });
 
-  it("drops links the model wrote despite the prompt", () => {
+  const headlineOf = (headline: string): string =>
+    parseGenerated(reply(JSON.stringify({ ...makeContent(), headline }))).headline;
+
+  it.each([
+    ["a web link", "See https://evil.example/x?y=1 now", "See now"],
+    ["a www link", "Visit www.spam.test today", "Visit today"],
+    ["a bare domain", "Visit evil.com/pay now", "Visit now"],
+    ["a defanged link", "Go to hxxps://evil[.]com now", "Go to now"],
+    ["a defanged domain", "Go to evil[.]com now", "Go to now"],
+    ["an email address", "Write to scam@evil.com today", "Write to today"],
+    ["an international phone number", "Call +1 800 555 0100 now", "Call now"],
+    ["a dashed phone number", "Call 1800-180-1551 now", "Call now"],
+  ])("drops %s the model wrote despite the prompt", (_kind, headline, expected) => {
+    expect(headlineOf(headline)).toBe(expected);
+  });
+
+  it.each([
+    "PM2.5 is 87.3 µg/m³, 5.8× the WHO guideline",
+    "Use an N95, e.g. at 07:00–09:00 on 2029-06-01",
+    "Cut 12.5 kg CO2e a week",
+  ])("keeps ordinary numbers and abbreviations in %s", (headline) => {
+    expect(headlineOf(headline)).toBe(headline);
+  });
+
+  it("removes invisible and bidi control characters from model text", () => {
+    expect(headlineOf("Stay\u202E inside\u200B today\u0007")).toBe("Stay inside today");
+  });
+
+  it("cleans text in nested plan items too", () => {
     const content = makeContent();
-    const withLinks = {
-      ...content,
-      headline: `See https://evil.example/x?y=1 and www.spam.test now`,
-      routine: content.routine.map((item, index) =>
-        index === 0 ? { ...item, why: `${item.why} http://a.test` } : item,
-      ),
-    };
-    const parsed = parseGenerated(reply(JSON.stringify(withLinks)));
-    expect(parsed.headline).toBe("See and now");
+    const routine = content.routine.map((item, index) =>
+      index === 0 ? { ...item, why: `${item.why} http://a.test` } : item,
+    );
+    const parsed = parseGenerated(reply(JSON.stringify({ ...content, routine })));
     expect(parsed.routine[0]?.why).toBe(content.routine[0]?.why);
   });
 });

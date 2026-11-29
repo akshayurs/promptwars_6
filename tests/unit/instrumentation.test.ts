@@ -32,10 +32,30 @@ describe("register", () => {
     await expect(register()).rejects.toThrow(/GEMINI_API_KEY/);
   });
 
-  it("accepts a configured environment on the Node.js runtime", async () => {
+  it("accepts a configured environment behind a trusted proxy without warning", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("GEMINI_API_KEY", "configured");
+    vi.stubEnv("TRUST_PROXY_HEADERS", "true");
+    const warn = vi.spyOn(logger, "warn").mockReturnValue(undefined);
     await expect(register()).resolves.toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("warns at startup when no client address header is trusted", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("GEMINI_API_KEY", "configured");
+    const warn = vi.spyOn(logger, "warn").mockReturnValue(undefined);
+    await register();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("all callers share one strict rate-limit bucket"),
+    );
+  });
+
+  it("fails fast on an invalid optional setting", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("GEMINI_API_KEY", "configured");
+    vi.stubEnv("DAILY_MODEL_BUDGET", "lots");
+    await expect(register()).rejects.toThrow("Invalid configuration: check DAILY_MODEL_BUDGET.");
   });
 });
 

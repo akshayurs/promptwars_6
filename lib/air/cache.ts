@@ -1,7 +1,6 @@
 export type TtlCache<T> = {
   get(key: string): T | undefined;
   set(key: string, value: T): void;
-  size(): number;
 };
 
 type Entry<T> = { value: T; expiresAt: number };
@@ -38,9 +37,6 @@ export const createTtlCache = <T>({
         }
         entries.delete(oldest);
       }
-    },
-    size(): number {
-      return entries.size;
     },
   };
 };

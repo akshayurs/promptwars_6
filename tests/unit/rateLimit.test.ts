@@ -60,35 +60,34 @@ describe("createRateLimiter", () => {
     expect(limiter.consume("b").allowed).toBe(true);
   });
 
-  it("evicts idle buckets", () => {
+  it("gives a client whose idle bucket was swept a full bucket", () => {
     const { limiter, advance } = setup(2, 1);
     limiter.consume("a");
+    limiter.consume("a");
     limiter.consume("b");
-    expect(limiter.size()).toBe(2);
     advance(2_001);
     limiter.consume("c");
-    expect(limiter.size()).toBe(1);
+    expect(limiter.consume("a")).toMatchObject({ allowed: true, remaining: 1 });
   });
 
-  it("keeps recently used buckets when idle ones are evicted", () => {
+  it("keeps counting recently used buckets while idle ones are swept", () => {
     const { limiter, advance } = setup(2, 1);
     limiter.consume("a");
     advance(1_500);
     limiter.consume("b");
     advance(1_000);
-    limiter.consume("c");
-    expect(limiter.size()).toBe(2);
+    expect(limiter.consume("c")).toMatchObject({ allowed: true, remaining: 1 });
+    expect(limiter.consume("b")).toMatchObject({ allowed: true, remaining: 1 });
   });
 
   it("sweeps idle buckets at most once per second", () => {
     const { limiter, advance } = setup(1, 10);
     limiter.consume("a");
     advance(500);
-    limiter.consume("b");
-    expect(limiter.size()).toBe(2);
+    expect(limiter.consume("b").allowed).toBe(true);
     advance(600);
-    limiter.consume("c");
-    expect(limiter.size()).toBe(1);
+    expect(limiter.consume("c").allowed).toBe(true);
+    expect(limiter.consume("a").allowed).toBe(true);
   });
 
   it("caps tracked keys, evicting the least recently used", () => {
@@ -97,7 +96,6 @@ describe("createRateLimiter", () => {
     limiter.consume("b");
     limiter.consume("a");
     limiter.consume("c");
-    expect(limiter.size()).toBe(2);
     expect(limiter.consume("a").allowed).toBe(false);
     expect(limiter.consume("b").allowed).toBe(true);
   });

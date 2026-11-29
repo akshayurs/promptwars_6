@@ -1,21 +1,12 @@
 import { lastForwardedHop, nonEmpty } from "@/lib/clientAddress";
 
-export type RejectionReason =
-  | "cross_site"
-  | "rate_limited"
-  | "too_many_in_flight"
-  | "unsupported_media_type"
-  | "body_too_large"
-  | "invalid_utf8"
-  | "invalid_json"
-  | "validation_failed"
-  | "at_capacity"
-  | "budget_exhausted";
+export type BodyRejectionReason =
+  "unsupported_media_type" | "body_too_large" | "invalid_utf8" | "invalid_json";
 
 type BodyFailure = {
   ok: false;
   status: 400 | 413 | 415;
-  reason: RejectionReason;
+  reason: BodyRejectionReason;
   message: string;
 };
 

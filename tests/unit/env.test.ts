@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { API } from "@/lib/constants";
+import { API, LIMITS } from "@/lib/constants";
 import { readEnv, readSettings } from "@/lib/env";
 
 describe("readEnv", () => {
@@ -70,7 +70,7 @@ describe("readSettings", () => {
 
   it.each([
     ["GEMINI_MODEL", "../models/evil"],
-    ["GEMINI_MODEL", "m".repeat(API.maxModelIdChars + 1)],
+    ["GEMINI_MODEL", "m".repeat(LIMITS.shortText + 1)],
     ["TRUST_PROXY_HEADERS", "yes"],
     ["DAILY_MODEL_BUDGET", "-1"],
     ["DAILY_MODEL_BUDGET", "1.5"],

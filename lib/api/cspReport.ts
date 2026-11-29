@@ -3,19 +3,20 @@ import "server-only";
 import { z } from "zod";
 
 import { countBy } from "@/lib/collections";
-import { LIMITS } from "@/lib/constants";
+import { API, LIMITS } from "@/lib/constants";
 import { readJsonBody } from "@/lib/http";
-import type { Logger } from "@/lib/logger";
-import type { RateLimiter } from "@/lib/rateLimit";
+import { untilAborted } from "@/lib/upstream";
 
-import { rateLimited } from "./rejections";
+import { BODY_TIMEOUT, rateLimited } from "./rejections";
 import { emptyResponse, rejectRequest, type Rejection } from "./responses";
+import { UNIDENTIFIED, type RouteGuards } from "./route";
 
-export type CspReportDependencies = {
-  /** Rate-limit key for the caller; undefined when no trusted address is known. */
-  identify: (request: Request) => string | undefined;
-  limiter: RateLimiter;
-  logger: Logger;
+export type CspReportDependencies = Pick<
+  RouteGuards,
+  "identify" | "limiter" | "unidentifiedLimiter" | "logger"
+> & {
+  /** Time the report body may take to arrive. */
+  bodyTimeoutMs?: number;
 };
 
 type Violation = { directive: string; blocked: string };
@@ -51,13 +52,13 @@ const NOT_A_REPORT: Rejection = {
 };
 
 // Keeps logged values to short keyword-like tokens so report content cannot shape the log.
-const KEYWORD = /^[a-z][a-z0-9-]{0,39}$/;
+const KEYWORD = /^[a-z][a-z0-9-]{0,39}$/u;
 
 const asKeyword = (value: string): string => (KEYWORD.test(value) ? value : "other");
 
 // Legacy reports may carry the whole directive ("script-src 'self'"); only its name is kept.
 const directiveName = (value: string): string =>
-  asKeyword(value.trim().split(/\s/, 1).join("").toLowerCase());
+  asKeyword(value.trim().split(/\s/u, 1).join("").toLowerCase());
 
 const blockedSource = (value: string): string => {
   const url = URL.parse(value);
@@ -101,11 +102,18 @@ export const createCspReportRoute =
     const reject = (rejection: Rejection): Response =>
       rejectRequest(rejection, correlationId, deps.logger);
     const key = deps.identify(request);
-    const decision = key === undefined ? undefined : deps.limiter.consume(key);
-    if (decision?.allowed === false) {
+    const limiter = key === undefined ? deps.unidentifiedLimiter : deps.limiter;
+    const decision = limiter.consume(key ?? UNIDENTIFIED);
+    if (!decision.allowed) {
       return reject(rateLimited(decision, "Too many reports. Please wait a moment."));
     }
-    const body = await readJsonBody(request, LIMITS.cspReportBodyBytes, REPORT_MEDIA_TYPES);
+    const body = await untilAborted(
+      readJsonBody(request, LIMITS.cspReportBodyBytes, REPORT_MEDIA_TYPES),
+      AbortSignal.timeout(deps.bodyTimeoutMs ?? API.stageTimeoutMs.body),
+    ).catch(() => null);
+    if (body === null) {
+      return reject(BODY_TIMEOUT);
+    }
     if (!body.ok) {
       return reject(body);
     }

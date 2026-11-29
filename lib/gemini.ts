@@ -10,16 +10,21 @@ import {
 
 import { API } from "@/lib/constants";
 import { systemClock, type Clock } from "@/lib/dates";
-import { parseGenerated, toGenerationError, usageFields } from "@/lib/geminiResponse";
+import { parseGenerated, pauseBeforeRetry, usageFields } from "@/lib/geminiResponse";
 import { toGeminiResponseSchema } from "@/lib/geminiSchema";
 import { logger as defaultLogger, type Logger } from "@/lib/logger";
 import type { Prompt } from "@/lib/prompts";
 import { GeneratedPlanSchema, type PlanContent } from "@/lib/schema/plan";
-import { wait, withJitter, type Sleep, type UpstreamError } from "@/lib/upstream";
+import { wait, type Sleep } from "@/lib/upstream";
 
 export type ModelClient = Pick<GoogleGenAI, "models">;
 
-export type GenerationContext = { signal: AbortSignal; correlationId: string };
+export type GenerationContext = {
+  signal: AbortSignal;
+  correlationId: string;
+  /** Epoch ms by which the request must answer. */
+  deadline: number;
+};
 
 type Operation = keyof typeof API.geminiTemperature;
 
@@ -29,31 +34,29 @@ export type PlanWriter = (
   context: GenerationContext,
 ) => Promise<PlanContent>;
 
+/** Process-wide admission for model work; both methods throw a busy UpstreamError to refuse. */
+export type ModelGate = {
+  /** Takes a generation slot, returning its release. */
+  enter(): () => void;
+  /** Spends one model call from the daily budget. */
+  charge(): void;
+};
+
 export type PlanWriterOptions = {
   clock?: Clock;
   logger?: Logger;
   /** Model id; GEMINI_MODEL overrides the default. */
   model?: string;
+  gate?: ModelGate;
   /** Waits before retrying a busy model; injectable so tests do not wait. */
   sleep?: Sleep;
   /** Source of retry jitter in [0, 1). */
   random?: () => number;
 };
 
-/**
- * Pause before retrying, or undefined when the failure is not worth retrying in this request:
- * malformed replies retry at once; a busy model after its own hint or a jittered default, unless
- * it asks for longer than the request can spare.
- */
-const retryDelay = (failure: UpstreamError, random: () => number): number | undefined => {
-  if (failure.code === "malformed") {
-    return 0;
-  }
-  if (failure.code !== "busy") {
-    return undefined;
-  }
-  const hinted = failure.retryAfterMs ?? withJitter(API.geminiBusyRetryDelayMs, random);
-  return hinted <= API.geminiMaxBusyRetryDelayMs ? hinted : undefined;
+const OPEN_GATE: ModelGate = {
+  enter: () => () => undefined,
+  charge: () => undefined,
 };
 
 const RESPONSE_JSON_SCHEMA = toGeminiResponseSchema(GeneratedPlanSchema);
@@ -83,9 +86,13 @@ const requestFor = (
   },
 });
 
+type Attempt = { context: GenerationContext; attempt: number };
+
 /**
  * Plan writer over the Gemini client: structured JSON output, explicit safety thresholds and one
- * retry on a malformed reply or, after a jittered pause, on a busy model.
+ * retry on a malformed reply or, after a jittered pause, on a busy model, when enough of the
+ * request's time remains. Every call is charged to the gate, which also holds a generation slot
+ * until the work is really over.
  */
 export const createPlanWriter = (
   client: ModelClient,
@@ -93,15 +100,15 @@ export const createPlanWriter = (
     clock = systemClock,
     logger = defaultLogger,
     model = API.geminiModel,
+    gate = OPEN_GATE,
     sleep = wait,
     random = Math.random,
   }: PlanWriterOptions = {},
 ): PlanWriter => {
-  const call = async (
-    operation: Operation,
-    prompt: Prompt,
-    { context, attempt }: { context: GenerationContext; attempt: number },
-  ): Promise<PlanContent> => {
+  const remainingMs = ({ deadline }: GenerationContext): number => deadline - clock().getTime();
+
+  const call = async (operation: Operation, prompt: Prompt, { context, attempt }: Attempt) => {
+    gate.charge();
     const startedAt = clock().getTime();
     const response = await client.models.generateContent(
       requestFor(model, { operation, prompt, signal: context.signal }),
@@ -116,26 +123,37 @@ export const createPlanWriter = (
     return parseGenerated(response);
   };
 
-  return async (operation, prompt, context) => {
+  const attempts = async (operation: Operation, prompt: Prompt, context: GenerationContext) => {
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await call(operation, prompt, { context, attempt });
       } catch (error) {
-        const failure = toGenerationError(error);
-        const delayMs = retryDelay(failure, random);
-        const canRetry = attempt <= API.geminiRetries && !context.signal.aborted;
-        if (delayMs === undefined || !canRetry) {
-          throw failure;
-        }
+        const delayMs = pauseBeforeRetry(
+          error,
+          { attempt, remainingMs: remainingMs(context), aborted: context.signal.aborted },
+          random,
+        );
         if (delayMs > 0) {
-          logger.info("model busy, retrying", {
-            correlationId: context.correlationId,
-            attempt,
-            delayMs,
-          });
-          await sleep(delayMs);
+          logger.info("model busy, retrying", { correlationId: context.correlationId, delayMs });
+          await sleep(delayMs, context.signal);
         }
       }
+    }
+  };
+
+  return async (operation, prompt, context) => {
+    const release = gate.enter();
+    try {
+      return await attempts(operation, prompt, context);
+    } catch (error) {
+      // Aborting only stops the client; the model keeps generating (and billing) until the
+      // request's deadline, so the slot stays taken until then.
+      if (context.signal.aborted) {
+        await sleep(Math.max(0, remainingMs(context)));
+      }
+      throw error;
+    } finally {
+      release();
     }
   };
 };

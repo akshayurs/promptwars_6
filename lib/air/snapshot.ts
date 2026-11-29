@@ -1,10 +1,14 @@
-import { FORECAST } from "@/lib/constants";
 import type { AirQualityResponse, WeatherResponse } from "@/lib/air/openMeteoSchemas";
+import { FORECAST } from "@/lib/constants";
 import { oneDecimal } from "@/lib/math";
 import type { AirSnapshot, HourlyAir, Place } from "@/lib/schema/air";
 
 /** Length of the YYYY-MM-DDTHH prefix that identifies a forecast hour. */
-const HOUR_KEY_LENGTH = 13;
+const HOUR_KEY_LENGTH = "YYYY-MM-DDTHH".length;
+/** Length of the YYYY-MM-DDTHH:MM local time the snapshot keeps. */
+const MINUTE_KEY_LENGTH = "YYYY-MM-DDTHH:MM".length;
+
+const toMinute = (localTime: string): string => localTime.slice(0, MINUTE_KEY_LENGTH);
 
 const optional = (value: number | null | undefined): number | null =>
   value === null || value === undefined ? null : oneDecimal(value);
@@ -40,7 +44,7 @@ const forecastHours = (air: AirQualityResponse, wind: Map<string, number | null>
       const usAqi = air.hourly.us_aqi[start + offset];
       return [
         {
-          time: time.slice(0, HOUR_KEY_LENGTH + 3),
+          time: toMinute(time),
           pm25: oneDecimal(pm25),
           usAqi: optional(usAqi),
           windKmh: optional(wind.get(hourKey(time))),
@@ -59,7 +63,7 @@ export const buildSnapshot = ({ place, air, weather, fetchedAt }: SnapshotParts)
     timezone: air.timezone,
     fetchedAt: fetchedAt.toISOString(),
     current: {
-      time: current.time.slice(0, HOUR_KEY_LENGTH + 3),
+      time: toMinute(current.time),
       usAqi: Math.round(current.us_aqi),
       pm25: oneDecimal(current.pm2_5),
       pm10: oneDecimal(current.pm10),

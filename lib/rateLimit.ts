@@ -22,7 +22,7 @@ export type RateLimiterOptions = {
   now?: () => number;
 };
 
-export type RateLimiter = { consume(key: string): RateLimitDecision; size(): number };
+export type RateLimiter = { consume(key: string): RateLimitDecision };
 
 const decide = (
   allowed: boolean,
@@ -90,9 +90,6 @@ export const createRateLimiter = ({
       const next = allowed ? { ...bucket, tokens: bucket.tokens - 1 } : bucket;
       touch(key, next);
       return decide(allowed, next.tokens, { capacity, refillPerSecond });
-    },
-    size(): number {
-      return buckets.size;
     },
   };
 };

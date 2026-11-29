@@ -27,7 +27,18 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  headers: () => Promise.resolve([{ source: "/(.*)", headers: securityHeaders }]),
+  headers: () =>
+    Promise.resolve([
+      { source: "/(.*)", headers: securityHeaders },
+      // The page proxy skips /api/*, so HTML Next renders there (such as a 404) gets this
+      // baseline; route handlers send the same locked-down policy themselves.
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" },
+        ],
+      },
+    ]),
 };
 
 export default nextConfig;

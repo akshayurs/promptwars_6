@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { createCapacity } from "@/lib/api/capacity";
-import { createJsonRoute, type RouteDefinition, type RouteGuards } from "@/lib/api/route";
+import { createCapacity, createDailyQuota } from "@/lib/api/capacity";
+import {
+  createJsonRoute,
+  UNIDENTIFIED,
+  type RouteDefinition,
+  type RouteGuards,
+} from "@/lib/api/route";
 import { createConcurrencyLimiter } from "@/lib/concurrencyLimit";
 import { LIMITS } from "@/lib/constants";
 import type { GenerationContext } from "@/lib/gemini";
@@ -19,6 +24,7 @@ const execute = vi.fn<(input: Input, context: GenerationContext) => Promise<unkn
 const guards = (overrides: Partial<RouteGuards> = {}): RouteGuards => ({
   identify: () => "client-a",
   limiter: createRateLimiter({ capacity: 100, refillPerSecond: 0.001, maxKeys: 10, now: () => 0 }),
+  unidentifiedLimiter: createRateLimiter({ capacity: 2, refillPerSecond: 0.001, maxKeys: 1 }),
   inFlight: createConcurrencyLimiter(2),
   logger: createLogger((line) => lines.push(line)),
   ...overrides,
@@ -36,6 +42,19 @@ const post = (body: unknown, headers: Record<string, string> = {}, init: Request
   });
 
 const VALID = { name: "Delhi" };
+
+// A body that starts but never finishes arriving.
+const trickle = (): Request =>
+  new Request("http://localhost/api/test", {
+    method: "POST",
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"name":'));
+      },
+    }),
+    headers: { "content-type": "application/json" },
+    duplex: "half",
+  } as RequestInit);
 
 beforeEach(() => {
   lines.length = 0;
@@ -95,19 +114,57 @@ describe("createJsonRoute rejections", () => {
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 
-  it("skips per-client buckets for callers without a trusted address", async () => {
-    const limiter = createRateLimiter({ capacity: 1, refillPerSecond: 0.001, maxKeys: 10 });
-    const handler = createJsonRoute({
-      schema: Schema,
-      execute,
-      guards: guards({ identify: () => undefined, limiter }),
-    });
+  it("puts callers without a trusted address in one strict shared bucket", async () => {
+    const handler = route({ guards: guards({ identify: () => undefined }) });
+    execute.mockResolvedValue({});
+    expect((await handler(post(VALID))).headers.get("RateLimit")).toBe('"default";r=1;t=1000');
+    expect((await handler(post(VALID))).status).toBe(200);
+    expect((await handler(post(VALID))).status).toBe(429);
+  });
+
+  it("never lets an identified client fall into the shared bucket", async () => {
+    const handler = route({ guards: guards({ identify: () => "client-b" }) });
+    execute.mockResolvedValue({});
+    for (let index = 0; index < 3; index += 1) {
+      expect((await handler(post(VALID))).status).toBe(200);
+    }
+  });
+
+  it("answers 429 with Retry-After once the caller's daily quota is spent", async () => {
+    const quota = createDailyQuota({ perKey: 1, maxKeys: 10, now: () => 0 });
+    const handler = route({ guards: guards({ quota }) });
     execute.mockResolvedValue({});
     expect((await handler(post(VALID))).status).toBe(200);
-    const second = await handler(post(VALID));
-    expect(second.status).toBe(200);
-    expect(second.headers.get("RateLimit")).toBeNull();
-    expect(limiter.size()).toBe(0);
+    const res = await handler(post(VALID));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe(String(24 * 60 * 60));
+    expect(lines.at(-1)).toContain('"reason":"daily_quota_exhausted"');
+  });
+
+  it("shares one daily quota between all unidentified callers", async () => {
+    const quota = createDailyQuota({ perKey: 1, maxKeys: 10 });
+    execute.mockResolvedValue({});
+    const handler = route({ guards: guards({ quota, identify: () => undefined }) });
+    await handler(post(VALID));
+    expect(quota.consume(UNIDENTIFIED)).toMatchObject({ status: 429 });
+  });
+
+  it("answers 408 when the body does not arrive before the deadline", async () => {
+    const res = await route({ timeoutMs: 20 })(trickle());
+    expect(res.status).toBe(408);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("holds the caller's in-flight slot while its body is still arriving", async () => {
+    const handler = route({
+      guards: guards({ inFlight: createConcurrencyLimiter(1) }),
+      timeoutMs: 50,
+    });
+    execute.mockResolvedValue({});
+    const slow = handler(trickle());
+    expect((await handler(post(VALID))).status).toBe(429);
+    expect((await slow).status).toBe(408);
+    expect((await handler(post(VALID))).status).toBe(200);
   });
 
   it.each([
@@ -180,6 +237,32 @@ describe("createJsonRoute running work", () => {
     const res = await route({ timeoutMs: 20 })(post(VALID));
     expect(res.status).toBe(504);
     expect(seen[0]?.aborted).toBe(true);
+  });
+
+  it("passes the work its deadline", async () => {
+    execute.mockResolvedValue({});
+    const before = Date.now();
+    await route({ timeoutMs: 5_000 })(post(VALID));
+    const deadline = execute.mock.calls[0]?.[1].deadline ?? 0;
+    expect(deadline).toBeGreaterThanOrEqual(before + 5_000);
+    expect(deadline).toBeLessThanOrEqual(Date.now() + 5_000);
+  });
+
+  it("holds the caller's slot until abandoned work really settles", async () => {
+    const work = Promise.withResolvers<unknown>();
+    const controller = new AbortController();
+    execute.mockImplementationOnce(() => {
+      controller.abort();
+      return work.promise;
+    });
+    execute.mockResolvedValue({});
+    const handler = route({ guards: guards({ inFlight: createConcurrencyLimiter(1) }) });
+    const gone = await handler(post(VALID, {}, { signal: controller.signal }));
+    expect(gone.status).toBe(499);
+    expect((await handler(post(VALID))).status).toBe(429);
+    work.reject(new Error("finally stopped"));
+    await work.promise.catch(() => undefined);
+    expect((await handler(post(VALID))).status).toBe(200);
   });
 
   it("answers 499 when the client went away", async () => {

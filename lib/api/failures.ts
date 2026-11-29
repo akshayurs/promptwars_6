@@ -2,11 +2,17 @@ import "server-only";
 
 import { API, SECOND_MS } from "@/lib/constants";
 import type { Logger } from "@/lib/logger";
-import { UpstreamError } from "@/lib/upstream";
+import { UpstreamError, untilAborted } from "@/lib/upstream";
 
-import { errorResponse, type HeaderMap } from "./responses";
+import { emptyResponse, errorResponse, jsonResponse, type HeaderMap } from "./responses";
 
 export type Exchange = { correlationId: string; headers: HeaderMap; logger: Logger };
+
+/** The route's time limit: `signal` also aborts when the client goes away. */
+export type Deadline = { timeout: AbortSignal; signal: AbortSignal; at: number };
+
+// Non-standard but widely logged status for "client closed the request".
+const CLIENT_CLOSED_REQUEST = 499;
 
 const STATUS_BY_FAILURE: Record<UpstreamError["code"], number> = {
   timeout: 504,
@@ -28,7 +34,7 @@ const retryAfter = (error: UpstreamError): HeaderMap => {
 };
 
 /** Maps a failed execution to its response: typed upstream failures keep their safe message. */
-export const failureResponse = (
+const failureResponse = (
   error: unknown,
   { correlationId, headers, logger }: Exchange,
 ): Response => {
@@ -53,4 +59,28 @@ export const failureResponse = (
     { error: "Something went wrong. Please try again." },
     { status: 500, correlationId, headers },
   );
+};
+
+/**
+ * Answers with the work's result, or as soon as the deadline passes or the client leaves; the work
+ * itself may keep running, and its caller decides when its resources are freed.
+ */
+export const settle = async (
+  work: Promise<unknown>,
+  { request, exchange, deadline }: { request: Request; exchange: Exchange; deadline: Deadline },
+): Promise<Response> => {
+  const { correlationId, headers } = exchange;
+  try {
+    const body = await untilAborted(work, deadline.signal);
+    return jsonResponse(body, { status: 200, correlationId, headers });
+  } catch (error) {
+    if (request.signal.aborted) {
+      exchange.logger.info("client closed request", { correlationId });
+      return emptyResponse({ status: CLIENT_CLOSED_REQUEST, correlationId, headers });
+    }
+    const failure = deadline.timeout.aborted
+      ? new UpstreamError("timeout", "That took too long. Please try again.")
+      : error;
+    return failureResponse(failure, exchange);
+  }
 };

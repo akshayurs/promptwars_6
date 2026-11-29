@@ -21,7 +21,6 @@ describe("createTtlCache", () => {
     expect(cache.get("a")).toBe("one");
     time.advance(1);
     expect(cache.get("a")).toBeUndefined();
-    expect(cache.size()).toBe(0);
   });
 
   it("returns undefined for unknown keys", () => {
@@ -38,7 +37,6 @@ describe("createTtlCache", () => {
     expect(cache.get("b")).toBeUndefined();
     expect(cache.get("a")).toBe(1);
     expect(cache.get("c")).toBe(3);
-    expect(cache.size()).toBe(2);
   });
 
   it("replaces a value and restarts its lifetime", () => {

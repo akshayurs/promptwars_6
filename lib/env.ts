@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { API } from "@/lib/constants";
+import { API, LIMITS } from "@/lib/constants";
 
 const EnvSchema = z.object({
   GEMINI_API_KEY: z.string().trim().min(1, "GEMINI_API_KEY is required"),
@@ -29,7 +29,7 @@ const MODEL_ID = /^[a-z0-9][a-z0-9.-]*$/u;
 
 const SettingsSchema = z.object({
   GEMINI_MODEL: optional(
-    z.string().trim().max(API.maxModelIdChars).regex(MODEL_ID).default(API.geminiModel),
+    z.string().trim().max(LIMITS.shortText).regex(MODEL_ID).default(API.geminiModel),
   ),
   TRUST_PROXY_HEADERS: optional(z.enum(["true", "false"]).default("false")),
   DAILY_MODEL_BUDGET: optional(

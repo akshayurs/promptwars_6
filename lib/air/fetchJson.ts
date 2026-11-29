@@ -2,7 +2,7 @@ import "server-only";
 
 import type { z } from "zod";
 
-import { LIMITS, OPEN_METEO } from "@/lib/constants";
+import { HTTP_TOO_MANY_REQUESTS, LIMITS, OPEN_METEO } from "@/lib/constants";
 import { readCapped } from "@/lib/http";
 import { UpstreamError, wait, withJitter, type Sleep, type UpstreamFailure } from "@/lib/upstream";
 
@@ -15,9 +15,11 @@ export type JsonFetcherOptions = {
   sleep?: Sleep;
   /** Source of retry jitter in [0, 1). */
   random?: () => number;
+  /** Per-attempt time limit. */
+  timeoutMs?: number;
 };
 
-const UNAVAILABLE = "Live air-quality data is unavailable right now";
+export const UNAVAILABLE = "Live air-quality data is unavailable right now";
 
 // A malformed body or a client error (4xx) will not improve, and retrying a rate-limited (429)
 // service only adds load; network failures, timeouts and server errors (5xx) may.
@@ -42,7 +44,7 @@ const malformed = (): UpstreamError => new UpstreamError("malformed", UNAVAILABL
 // The body is streamed under a byte cap so an oversized reply is never buffered whole.
 const readBody = async (response: Response): Promise<unknown> => {
   if (!response.ok) {
-    const code = response.status === 429 ? "busy" : "upstream";
+    const code = response.status === HTTP_TOO_MANY_REQUESTS ? "busy" : "upstream";
     throw new UpstreamError(code, UNAVAILABLE, { upstreamStatus: response.status });
   }
   if (Number(response.headers.get("content-length")) > LIMITS.upstreamBodyBytes) {
@@ -67,12 +69,16 @@ const readBody = async (response: Response): Promise<unknown> => {
 export const createJsonFetcher =
   (
     fetch: FetchLike,
-    { sleep = wait, random = Math.random }: JsonFetcherOptions = {},
+    {
+      sleep = wait,
+      random = Math.random,
+      timeoutMs = OPEN_METEO.timeoutMs,
+    }: JsonFetcherOptions = {},
   ): JsonFetcher =>
   async <T>(url: string, schema: z.ZodType<T>, signal: AbortSignal): Promise<T> => {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        const timeout = AbortSignal.timeout(OPEN_METEO.timeoutMs);
+        const timeout = AbortSignal.timeout(timeoutMs);
         const response = await fetch(url, {
           signal: AbortSignal.any([signal, timeout]),
           redirect: "error",
@@ -87,7 +93,7 @@ export const createJsonFetcher =
         if (attempt >= OPEN_METEO.retries || signal.aborted || !isTransient(failure)) {
           throw failure;
         }
-        await sleep(withJitter(OPEN_METEO.retryDelayMs, random));
+        await sleep(withJitter(OPEN_METEO.retryDelayMs, random), signal);
       }
     }
   };

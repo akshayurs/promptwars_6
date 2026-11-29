@@ -3,31 +3,33 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createConcurrencyLimiter } from "@/lib/concurrencyLimit";
 import { createLogger } from "@/lib/logger";
 import { createRateLimiter } from "@/lib/rateLimit";
-import type { ClearAirService } from "@/lib/service";
+import type { AirService, PlanService } from "@/lib/service";
 
 import { makeAir, makeIntake, makePlan, makeResponse, PLACE } from "../fixtures";
 
 const { service, guards } = vi.hoisted(() => ({
   service: {
-    places: vi.fn<ClearAirService["places"]>(),
-    air: vi.fn<ClearAirService["air"]>(),
-    plan: vi.fn<ClearAirService["plan"]>(),
-    refine: vi.fn<ClearAirService["refine"]>(),
+    places: vi.fn<AirService["places"]>(),
+    air: vi.fn<AirService["air"]>(),
+    plan: vi.fn<PlanService["plan"]>(),
+    refine: vi.fn<PlanService["refine"]>(),
   },
   guards: () => ({
     identify: () => "client",
     limiter: createRateLimiter({ capacity: 100, refillPerSecond: 1, maxKeys: 10 }),
+    unidentifiedLimiter: createRateLimiter({ capacity: 1, refillPerSecond: 1, maxKeys: 1 }),
     inFlight: createConcurrencyLimiter(2),
     logger: createLogger(() => undefined),
   }),
 }));
 
 vi.mock("@/lib/api/deps", () => ({
-  service,
-  modelGuards: guards(),
+  airService: service,
   dataGuards: guards(),
   cspReportDependencies: guards(),
 }));
+
+vi.mock("@/lib/api/modelDeps", () => ({ planService: service, modelGuards: guards() }));
 
 const routes = {
   places: await import("@/app/api/places/route"),
@@ -47,6 +49,7 @@ const request = (path: string, body: unknown): Request =>
 const contextArgument = expect.objectContaining({
   signal: expect.any(AbortSignal) as AbortSignal,
   correlationId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+  deadline: expect.any(Number) as number,
 }) as unknown;
 
 beforeEach(() => {

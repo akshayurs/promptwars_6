@@ -136,6 +136,14 @@ describe("snapshot", () => {
     expect(again.place.label).toBe("Home");
   });
 
+  it("never echoes coordinates more precise than about 1 km", async () => {
+    const snapshot = await createAirDataClient({ fetch: routedFetch(), clock }).snapshot(
+      { label: "Home", latitude: 28.651_95, longitude: 77.231_49 },
+      signal,
+    );
+    expect(snapshot.place).toEqual({ label: "Home", latitude: 28.65, longitude: 77.23 });
+  });
+
   it("shares one upstream load between concurrent requests for the same area", async () => {
     const fetch = routedFetch();
     const client = createAirDataClient({ fetch, clock });

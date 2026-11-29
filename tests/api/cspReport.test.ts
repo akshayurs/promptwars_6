@@ -12,6 +12,7 @@ const build = (capacity = 100, identify: (request: Request) => string | undefine
   createCspReportRoute({
     identify,
     limiter: createRateLimiter({ capacity, refillPerSecond: 0.001, maxKeys: 10, now: () => 0 }),
+    unidentifiedLimiter: createRateLimiter({ capacity: 1, refillPerSecond: 0.001, maxKeys: 1 }),
     logger: createLogger((line) => lines.push(line)),
   });
 
@@ -130,10 +131,27 @@ describe("createCspReportRoute", () => {
     expect(logs().at(-1)).toMatchObject({ status: 429, reason: "rate_limited" });
   });
 
-  it("does not rate limit reports from callers without a trusted address", async () => {
-    const route = build(1, () => undefined);
+  it("rate limits all callers without a trusted address in one shared bucket", async () => {
+    const route = build(100, () => undefined);
     const body = [violation("img-src", "inline")];
     expect((await send(route, body)).status).toBe(204);
-    expect((await send(route, body)).status).toBe(204);
+    expect((await send(route, body)).status).toBe(429);
+  });
+
+  it("answers 408 when the report body does not arrive in time", async () => {
+    const stalled = new Request("http://localhost/api/csp-report", {
+      method: "POST",
+      body: new ReadableStream<Uint8Array>({ start: () => undefined }),
+      headers: { "content-type": "application/reports+json" },
+      duplex: "half",
+    } as RequestInit);
+    const route = createCspReportRoute({
+      identify: () => "c",
+      limiter: createRateLimiter({ capacity: 5, refillPerSecond: 1, maxKeys: 10 }),
+      unidentifiedLimiter: createRateLimiter({ capacity: 1, refillPerSecond: 1, maxKeys: 1 }),
+      logger: createLogger(() => undefined),
+      bodyTimeoutMs: 10,
+    });
+    expect((await route(stalled)).status).toBe(408);
   });
 });

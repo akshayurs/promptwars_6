@@ -1,7 +1,13 @@
 import "server-only";
 
 import { createTtlCache, type TtlCache } from "@/lib/air/cache";
-import { createJsonFetcher, withParams, type FetchLike } from "@/lib/air/fetchJson";
+import {
+  createJsonFetcher,
+  UNAVAILABLE,
+  withParams,
+  type FetchLike,
+  type JsonFetcherOptions,
+} from "@/lib/air/fetchJson";
 import {
   AirQualityResponseSchema,
   GeocodingResponseSchema,
@@ -27,6 +33,7 @@ export type AirDataOptions = {
   clock?: Clock;
   cache?: TtlCache<AirSnapshot>;
   placeCache?: TtlCache<Place[]>;
+  fetcher?: JsonFetcherOptions;
 };
 
 type GeocodingResult = NonNullable<GeocodingResponse["results"]>[number];
@@ -52,8 +59,15 @@ const toPlaces = (results: readonly GeocodingResult[]): Place[] =>
 const queryKey = (query: string): string =>
   query.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
 
-const coordinateKey = ({ latitude, longitude }: Place): string =>
-  `${String(roundCoordinate(latitude))},${String(roundCoordinate(longitude))}`;
+const roundedCoordinates = ({ latitude, longitude }: Place): Omit<Place, "label"> => ({
+  latitude: roundCoordinate(latitude),
+  longitude: roundCoordinate(longitude),
+});
+
+const coordinateKey = (place: Place): string => {
+  const { latitude, longitude } = roundedCoordinates(place);
+  return `${String(latitude)},${String(longitude)}`;
+};
 
 const locationParams = (place: Place): Record<string, string> => ({
   latitude: String(roundCoordinate(place.latitude)),
@@ -88,8 +102,9 @@ export const createAirDataClient = ({
     ttlMs: OPEN_METEO.placeCacheTtlMs,
     maxEntries: OPEN_METEO.placeCacheMaxEntries,
   }),
+  fetcher = {},
 }: AirDataOptions = {}): AirDataClient => {
-  const getJson = createJsonFetcher(fetch);
+  const getJson = createJsonFetcher(fetch, fetcher);
   const loadPlaces = createCachedLoader(placeCache);
   const loadSnapshot = createCachedLoader(cache);
   return {
@@ -121,13 +136,14 @@ export const createAirDataClient = ({
             buildSnapshot({ place, air, weather, fetchedAt: clock() }),
           );
           if (!built.success) {
-            throw new UpstreamError("malformed", "Live air-quality data is unavailable right now");
+            throw new UpstreamError("malformed", UNAVAILABLE);
           }
           return built.data;
         },
         signal,
       );
-      return { ...shared, place };
+      // The caller's label, with its coordinates at the same ~1 km precision as the cache key.
+      return { ...shared, place: { ...place, ...roundedCoordinates(place) } };
     },
   };
 };

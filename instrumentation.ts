@@ -5,9 +5,20 @@ export const register = async (): Promise<void> => {
   if (process.env.NEXT_RUNTIME !== "nodejs") {
     return;
   }
-  const { readEnv, readSettings } = await import("@/lib/env");
+  const [{ readEnv, readSettings }, { logger }] = await Promise.all([
+    import("@/lib/env"),
+    import("@/lib/logger"),
+  ]);
   readEnv();
-  readSettings();
+  const { trustPlatformHeader, trustProxyHeaders } = readSettings();
+  if (!trustPlatformHeader && !trustProxyHeaders) {
+    logger.warn(
+      [
+        "no trusted client address: all callers share one strict rate-limit bucket;",
+        "set TRUST_PROXY_HEADERS=true behind a proxy that sets x-forwarded-for",
+      ].join(" "),
+    );
+  }
 };
 
 const withoutQuery = (path: string): string => {

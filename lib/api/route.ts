@@ -5,36 +5,38 @@ import type { z } from "zod";
 import type { ConcurrencyLimiter } from "@/lib/concurrencyLimit";
 import { API, LIMITS } from "@/lib/constants";
 import type { GenerationContext } from "@/lib/gemini";
-import { isCrossSiteRequest, readJsonBody } from "@/lib/http";
+import { isCrossSiteRequest, readJsonBody, type BodyResult } from "@/lib/http";
 import type { Logger } from "@/lib/logger";
 import type { RateLimiter } from "@/lib/rateLimit";
-import { UpstreamError, untilAborted } from "@/lib/upstream";
+import { untilAborted } from "@/lib/upstream";
 
-import type { Admission, Capacity } from "./capacity";
-import { failureResponse, type Exchange } from "./failures";
+import type { Capacity, DailyQuota } from "./capacity";
+import { settle, type Deadline } from "./failures";
 import {
+  BODY_TIMEOUT,
   CROSS_SITE,
   rateLimited,
   tooManyInFlight,
   validationRejection,
   withHeaders,
 } from "./rejections";
-import {
-  emptyResponse,
-  jsonResponse,
-  rateLimitHeaders,
-  rejectRequest,
-  type HeaderMap,
-  type Rejection,
-} from "./responses";
+import { rateLimitHeaders, rejectRequest, type HeaderMap, type Rejection } from "./responses";
+
+/** Key shared by every caller without a trusted address; never a real address key. */
+export const UNIDENTIFIED = "unidentified";
 
 export type RouteGuards = {
   /** Rate-limit key for the caller; undefined when no trusted address is known. */
   identify: (request: Request) => string | undefined;
+  /** One bucket per identified client. */
   limiter: RateLimiter;
+  /** One strict bucket shared by all unidentified callers, so limits fail closed. */
+  unidentifiedLimiter: RateLimiter;
   inFlight: ConcurrencyLimiter;
   logger: Logger;
-  /** Process-wide admission for expensive routes; cheap routes leave it out. */
+  /** Requests per client per UTC day, for expensive routes. */
+  quota?: DailyQuota;
+  /** Process-wide admission for the route. */
   capacity?: Capacity;
 };
 
@@ -47,100 +49,99 @@ export type RouteDefinition<TInput> = {
 
 export type JsonRoute = (request: Request) => Promise<Response>;
 
-// Non-standard but widely logged status for "client closed the request".
-const CLIENT_CLOSED_REQUEST = 499;
+type Pass = { key: string; headers: HeaderMap; rejection?: Rejection };
 
-const TIMED_OUT = new UpstreamError("timeout", "That took too long. Please try again.");
-
-const NOTHING_HELD = (): void => undefined;
-
-type ClientGate = { key: string | undefined; headers: HeaderMap; rejection?: Rejection };
-
-// Callers without a trusted address skip per-client buckets: sharing one bucket would let a single
-// caller starve all the others. Process-wide capacity still applies to them.
-const checkClient = (guards: RouteGuards, request: Request): ClientGate => {
-  const key = guards.identify(request);
-  if (key === undefined) {
-    return { key, headers: {} };
-  }
-  const decision = guards.limiter.consume(key);
+const checkClient = (guards: RouteGuards, request: Request): Pass => {
+  const identified = guards.identify(request);
+  const key = identified ?? UNIDENTIFIED;
+  const decision = (identified === undefined ? guards.unidentifiedLimiter : guards.limiter).consume(
+    key,
+  );
   const headers = rateLimitHeaders(decision);
   return decision.allowed ? { key, headers } : { key, headers, rejection: rateLimited(decision) };
 };
 
-const admit = ({ inFlight, capacity }: RouteGuards, key: string | undefined): Admission => {
-  const releaseClient = key === undefined ? NOTHING_HELD : inFlight.acquire(key);
-  if (releaseClient === null) {
-    return { rejection: tooManyInFlight() };
+// The body gets the shorter of its own stage limit and the route's deadline.
+const readBody = async (request: Request, { signal }: Deadline): Promise<BodyResult | null> => {
+  const bodySignal = AbortSignal.any([signal, AbortSignal.timeout(API.stageTimeoutMs.body)]);
+  try {
+    return await untilAborted(readJsonBody(request, LIMITS.requestBodyBytes), bodySignal);
+  } catch {
+    return null;
   }
-  const shared = capacity?.admit() ?? { release: NOTHING_HELD };
-  if ("rejection" in shared) {
-    releaseClient();
-    return shared;
+};
+
+// Body, validation, daily quota and process-wide capacity, in that order.
+const admitInput = async <TInput>(
+  definition: RouteDefinition<TInput>,
+  request: Request,
+  { pass, deadline }: { pass: Pass; deadline: Deadline },
+): Promise<{ input: TInput; release: () => void } | { rejection: Rejection }> => {
+  const body = await readBody(request, deadline);
+  if (body === null) {
+    return { rejection: BODY_TIMEOUT };
   }
+  if (!body.ok) {
+    return { rejection: body };
+  }
+  const parsed = definition.schema.safeParse(body.value);
+  if (!parsed.success) {
+    return { rejection: validationRejection(parsed.error) };
+  }
+  const overQuota = definition.guards.quota?.consume(pass.key);
+  if (overQuota !== undefined) {
+    return { rejection: overQuota };
+  }
+  const admission = definition.guards.capacity?.admit() ?? { release: () => undefined };
+  return "rejection" in admission ? admission : { input: parsed.data, release: admission.release };
+};
+
+const startDeadline = (request: Request, timeoutMs: number): Deadline => {
+  const timeout = AbortSignal.timeout(timeoutMs);
   return {
-    release: () => {
-      shared.release();
-      releaseClient();
-    },
+    timeout,
+    signal: AbortSignal.any([timeout, request.signal]),
+    at: Date.now() + timeoutMs,
   };
 };
 
-const run = async <TInput>(
-  definition: RouteDefinition<TInput>,
-  input: TInput,
-  { request, exchange }: { request: Request; exchange: Exchange },
-): Promise<Response> => {
-  const { correlationId, headers } = exchange;
-  const timeout = AbortSignal.timeout(definition.timeoutMs ?? API.requestTimeoutMs);
-  const signal = AbortSignal.any([timeout, request.signal]);
-  try {
-    const body = await untilAborted(definition.execute(input, { signal, correlationId }), signal);
-    return jsonResponse(body, { status: 200, correlationId, headers });
-  } catch (error) {
-    if (request.signal.aborted) {
-      exchange.logger.info("client closed request", { correlationId });
-      return emptyResponse({ status: CLIENT_CLOSED_REQUEST, correlationId, headers });
-    }
-    return failureResponse(timeout.aborted ? TIMED_OUT : error, exchange);
-  }
-};
-
 /**
- * POST pipeline shared by every API route: same-site check, per-client rate limit, capped JSON
- * body, schema validation, per-client and process-wide caps on running work, then execution under
- * a timeout tied to the client connection.
+ * POST pipeline shared by every API route: same-site check, per-client (or shared unidentified)
+ * rate limit and in-flight cap, a capped JSON body read under the route's deadline, schema
+ * validation, daily quota and process-wide capacity, then execution. Slots are held until the
+ * work itself settles, even when the client has gone or the deadline answered first.
  */
 export const createJsonRoute =
   <TInput>(definition: RouteDefinition<TInput>): JsonRoute =>
   async (request) => {
     const { guards } = definition;
     const correlationId = crypto.randomUUID();
-    const reject = (rejection: Rejection): Response =>
-      rejectRequest(rejection, correlationId, guards.logger);
+    const reject = (rejection: Rejection, headers: HeaderMap = {}): Response =>
+      rejectRequest(withHeaders(rejection, headers), correlationId, guards.logger);
     if (isCrossSiteRequest(request)) {
       return reject(CROSS_SITE);
     }
-    const { key, headers, rejection } = checkClient(guards, request);
-    if (rejection !== undefined) {
-      return reject(rejection);
+    const pass = checkClient(guards, request);
+    if (pass.rejection !== undefined) {
+      return reject(pass.rejection);
     }
-    const body = await readJsonBody(request, LIMITS.requestBodyBytes);
-    if (!body.ok) {
-      return reject({ ...body, headers });
+    const releaseClient = guards.inFlight.acquire(pass.key);
+    if (releaseClient === null) {
+      return reject(tooManyInFlight(), pass.headers);
     }
-    const parsed = definition.schema.safeParse(body.value);
-    if (!parsed.success) {
-      return reject(withHeaders(validationRejection(parsed.error), headers));
+    const deadline = startDeadline(request, definition.timeoutMs ?? API.requestTimeoutMs);
+    const admitted = await admitInput(definition, request, { pass, deadline });
+    if ("rejection" in admitted) {
+      releaseClient();
+      return reject(admitted.rejection, pass.headers);
     }
-    const admission = admit(guards, key);
-    if ("rejection" in admission) {
-      return reject(withHeaders(admission.rejection, headers));
-    }
-    try {
-      const exchange = { correlationId, headers, logger: guards.logger };
-      return await run(definition, parsed.data, { request, exchange });
-    } finally {
-      admission.release();
-    }
+    const context = { signal: deadline.signal, correlationId, deadline: deadline.at };
+    const work = (async () => definition.execute(admitted.input, context))();
+    const release = (): void => {
+      admitted.release();
+      releaseClient();
+    };
+    void work.then(release, release);
+    const exchange = { correlationId, headers: pass.headers, logger: guards.logger };
+    return settle(work, { request, exchange, deadline });
   };

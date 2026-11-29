@@ -2,7 +2,7 @@
 // invisible characters that can reorder or hide text in the UI, prompts and exported files.
 // ZWNJ and ZWJ (U+200C, U+200D) are kept because Indic and Persian scripts and emoji sequences
 // need them.
-const INVISIBLE_FORMATTING = /[​⁠﻿‪-‮⁦-⁩]/gu;
+const INVISIBLE_FORMATTING = /[\u200B\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/gu;
 const LINE_BREAK = /\r\n?/gu;
 const LINE_CONTROL = /[\t\n]/gu;
 const CONTROL_EXCEPT_TAB_AND_NEWLINE = /(?![\t\n])\p{Cc}/gu;

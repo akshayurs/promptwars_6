@@ -82,6 +82,11 @@ describe("proxy", () => {
     expect(Buffer.from(nonce ?? "", "base64")).toHaveLength(16);
   });
 
+  it("sends no report-only Trusted Types policy, which the Next.js runtime trips on every page", () => {
+    const response = proxy(new NextRequest("http://localhost/"));
+    expect(response.headers.has("Content-Security-Policy-Report-Only")).toBe(false);
+  });
+
   it("names the reporting endpoint used by report-to", () => {
     const response = proxy(new NextRequest("http://localhost/"));
     expect(response.headers.get("Reporting-Endpoints")).toBe('csp="/api/csp-report"');

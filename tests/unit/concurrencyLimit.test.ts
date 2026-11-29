@@ -15,7 +15,6 @@ describe("createConcurrencyLimiter", () => {
     expect(limiter.acquire("a")).not.toBeNull();
     expect(limiter.acquire("b")).not.toBeNull();
     expect(limiter.acquire("a")).toBeNull();
-    expect(limiter.size()).toBe(2);
   });
 
   it("frees a slot on release", () => {
@@ -35,14 +34,15 @@ describe("createConcurrencyLimiter", () => {
     expect(limiter.acquire("a")).toBeNull();
   });
 
-  it("forgets a key once its last slot is released", () => {
+  it("grants the full cap again once every slot of a key is released", () => {
     const limiter = createConcurrencyLimiter(2);
     const first = limiter.acquire("a");
     const second = limiter.acquire("a");
     first?.();
-    expect(limiter.size()).toBe(1);
     second?.();
-    expect(limiter.size()).toBe(0);
+    expect(limiter.acquire("a")).not.toBeNull();
+    expect(limiter.acquire("a")).not.toBeNull();
+    expect(limiter.acquire("a")).toBeNull();
   });
 
   it("keeps a released holder from affecting a key that was re-created", () => {
@@ -52,6 +52,5 @@ describe("createConcurrencyLimiter", () => {
     limiter.acquire("a");
     stale?.();
     expect(limiter.acquire("a")).toBeNull();
-    expect(limiter.size()).toBe(1);
   });
 });

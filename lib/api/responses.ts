@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { RejectionReason } from "@/lib/http";
+import type { BodyRejectionReason } from "@/lib/http";
 import type { Logger } from "@/lib/logger";
 import type { RateLimitDecision } from "@/lib/rateLimit";
 
@@ -14,6 +14,17 @@ const API_RESPONSE_HEADERS: Readonly<HeaderMap> = {
 };
 
 const RATE_LIMIT_POLICY = '"default"';
+
+type RejectionReason =
+  | BodyRejectionReason
+  | "cross_site"
+  | "rate_limited"
+  | "too_many_in_flight"
+  | "daily_quota_exhausted"
+  | "body_timeout"
+  | "validation_failed"
+  | "at_capacity"
+  | "budget_exhausted";
 
 export type ApiErrorBody = {
   error: string;

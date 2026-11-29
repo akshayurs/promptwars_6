@@ -3,8 +3,6 @@ type Slots = { count: number };
 export type ConcurrencyLimiter = {
   /** Claims a slot for `key`: returns its release function, or null when the key is at its cap. */
   acquire(key: string): (() => void) | null;
-  /** Keys holding at least one slot. */
-  size(): number;
 };
 
 /** Caps concurrent work per key; a key is forgotten once its last slot is released. */
@@ -29,9 +27,6 @@ export const createConcurrencyLimiter = (maxPerKey: number): ConcurrencyLimiter 
           active.delete(key);
         }
       };
-    },
-    size(): number {
-      return active.size;
     },
   };
 };
