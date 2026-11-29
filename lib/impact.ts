@@ -1,4 +1,4 @@
-import { EMISSION_FACTORS } from "@/lib/emissionFactors";
+import { EMISSION_FACTORS, type EmissionFactor } from "@/lib/emissionFactors";
 import { WEEKS_PER_YEAR } from "@/lib/constants";
 import { oneDecimal } from "@/lib/math";
 import type { Swap } from "@/lib/schema/plan";
@@ -14,19 +14,28 @@ export type SwapImpact =
   | { kind: "estimated"; kgCo2ePerWeek: number; basis: string }
   | { kind: "none" };
 
+const factorText = (factor: EmissionFactor): string =>
+  `${factor.label} ${String(factor.kgCo2ePerKm)} kg CO2e per ${factor.per}-km`;
+
+const travellerText = (travellers: number): string =>
+  travellers === 1 ? "1 traveller" : `${String(travellers)} travellers`;
+
 /**
  * CO2e a swap avoids each week: calculated from the factor table for transport swaps, the model's
- * stated estimate otherwise. Negative savings are reported as they are, never hidden.
+ * stated estimate otherwise. Vehicle factors are shared by everyone aboard; passenger factors
+ * count each traveller. Negative savings are reported as they are, never hidden.
  */
 export const swapImpact = (swap: Swap): SwapImpact => {
   if (swap.transport !== undefined) {
-    const { fromMode, toMode, kmPerWeek } = swap.transport;
+    const { fromMode, toMode, kmPerWeek, travellers = 1 } = swap.transport;
     const from = EMISSION_FACTORS[fromMode];
     const to = EMISSION_FACTORS[toMode];
+    const weekly = (factor: EmissionFactor): number =>
+      factor.kgCo2ePerKm * kmPerWeek * (factor.per === "passenger" ? travellers : 1);
     return {
       kind: "calculated",
-      kgCo2ePerWeek: oneDecimal((from.kgCo2ePerKm - to.kgCo2ePerKm) * kmPerWeek),
-      basis: `${String(kmPerWeek)} km a week: ${from.label} ${String(from.kgCo2ePerKm)} → ${to.label} ${String(to.kgCo2ePerKm)} kg CO2e/km`,
+      kgCo2ePerWeek: oneDecimal(weekly(from) - weekly(to)),
+      basis: `${String(kmPerWeek)} km a week, ${travellerText(travellers)}: ${factorText(from)} → ${factorText(to)}`,
       removesLocalExhaust: from.localExhaust && !to.localExhaust,
     };
   }

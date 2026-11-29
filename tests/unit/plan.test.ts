@@ -81,6 +81,7 @@ describe("normalisePlan transport checks", () => {
       fromMode: "car-petrol",
       toMode: "metro",
       kmPerWeek: 120,
+      travellers: 1,
     });
     expect(
       withTransport({ fromMode: "two-wheeler", toMode: "walk", kmPerWeek: 10 })?.transport

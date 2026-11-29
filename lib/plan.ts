@@ -1,6 +1,6 @@
 import { COST_TIERS } from "@/lib/constants";
 import type { TravelMode } from "@/lib/emissionFactors";
-import { presentGroups, weeklyKmByMode } from "@/lib/household";
+import { presentGroups, weeklyTripsByMode, type WeeklyTrip } from "@/lib/household";
 import type { IdFactory } from "@/lib/ids";
 import { sortRoutine } from "@/lib/routine";
 import type { Household, Intake } from "@/lib/schema/intake";
@@ -8,28 +8,33 @@ import type { Plan, PlanContent } from "@/lib/schema/plan";
 
 type Swap = PlanContent["swaps"][number];
 
-type WeeklyKm = ReadonlyMap<TravelMode, number>;
+type WeeklyTrips = ReadonlyMap<TravelMode, WeeklyTrip>;
 
-// The app costs a transport swap only for a mode the household really uses, and never for more
-// kilometres than it travels that way; anything else is shown without a figure.
+// The app costs a transport swap only for a mode the household really uses, never for more
+// kilometres than it travels that way, and for the number of people who make that trip together.
 const checkedTransport = (
   transport: NonNullable<Swap["transport"]>,
-  weeklyKm: WeeklyKm,
+  weeklyTrips: WeeklyTrips,
 ): Swap["transport"] => {
-  const available = weeklyKm.get(transport.fromMode);
-  if (available === undefined || transport.fromMode === transport.toMode) {
+  const trip = weeklyTrips.get(transport.fromMode);
+  if (trip === undefined || transport.fromMode === transport.toMode) {
     return undefined;
   }
-  return { ...transport, kmPerWeek: Math.min(transport.kmPerWeek, available) };
+  return {
+    fromMode: transport.fromMode,
+    toMode: transport.toMode,
+    kmPerWeek: Math.min(transport.kmPerWeek, trip.km),
+    travellers: trip.travellers,
+  };
 };
 
 // A transport swap is costed by the app; any other swap keeps only the model's own estimate.
 const normaliseSwap = (
   { transport, estimatedKgCo2ePerWeek, estimateBasis, ...rest }: Swap,
-  weeklyKm: WeeklyKm,
+  weeklyTrips: WeeklyTrips,
 ): Swap => {
   if (rest.category === "transport") {
-    const checked = transport === undefined ? undefined : checkedTransport(transport, weeklyKm);
+    const checked = transport === undefined ? undefined : checkedTransport(transport, weeklyTrips);
     return checked === undefined ? rest : { ...rest, transport: checked };
   }
   if (estimatedKgCo2ePerWeek === undefined) {
@@ -64,12 +69,12 @@ const relevantHealth = (
  * household's own trips.
  */
 export const normalisePlan = (content: PlanContent, intake: Intake): PlanContent => {
-  const weeklyKm = weeklyKmByMode(intake.travel);
+  const weeklyTrips = weeklyTripsByMode(intake);
   return {
     ...content,
     routine: sortRoutine(content.routine),
     indoorHacks: cheapestFirst(content.indoorHacks),
-    swaps: content.swaps.map((swap) => normaliseSwap(swap, weeklyKm)),
+    swaps: content.swaps.map((swap) => normaliseSwap(swap, weeklyTrips)),
     health: relevantHealth(content.health, intake.household),
   };
 };

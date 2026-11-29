@@ -23,8 +23,20 @@ describe("swapImpact", () => {
     expect(swapImpact(transport)).toEqual({
       kind: "calculated",
       kgCo2ePerWeek: 9.7,
-      basis: "72 km a week: Petrol car 0.164 → Metro or tram 0.029 kg CO2e/km",
+      basis:
+        "72 km a week, 1 traveller: Petrol car 0.164 kg CO2e per vehicle-km → Metro or tram 0.029 kg CO2e per passenger-km",
       removesLocalExhaust: true,
+    });
+  });
+
+  it("shares a vehicle factor among travellers but counts each passenger on shared transport", () => {
+    const schoolRun = {
+      ...transport,
+      transport: { fromMode: "car-petrol", toMode: "bus", kmPerWeek: 30, travellers: 2 },
+    } as const;
+    expect(swapImpact(schoolRun)).toMatchObject({
+      kgCo2ePerWeek: -1.2,
+      basis: expect.stringContaining("30 km a week, 2 travellers") as string,
     });
   });
 

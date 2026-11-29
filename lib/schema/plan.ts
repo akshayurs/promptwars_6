@@ -45,6 +45,9 @@ const transportChange = ({ number }: PlanFactories) =>
       kmPerWeek: number({ min: 0, max: LIMITS.maxKmPerWeek }).describe(
         "Weekly distance moved to the new mode, from the household's own trips",
       ),
+      travellers: number({ min: 1, max: LIMITS.maxPeoplePerGroup })
+        .optional()
+        .describe("Leave empty: the app fills in how many people make the trip together"),
     })
     .describe("Only for transport swaps; the app calculates the CO2e saving from these fields");
 

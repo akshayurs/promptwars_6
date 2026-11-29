@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { presentGroups, roundTripKmPerWeek, weeklyKmByMode } from "@/lib/household";
+import { presentGroups, roundTripKmPerWeek, weeklyTripsByMode } from "@/lib/household";
 
 import { makeIntake } from "../fixtures";
 
@@ -30,21 +30,48 @@ describe("household helpers", () => {
     expect(roundTripKmPerWeek(12, 5)).toBe(120);
   });
 
-  it("totals weekly kilometres per mode the household uses", () => {
-    expect([...weeklyKmByMode(makeIntake().travel)]).toEqual([
-      ["car-petrol", 120],
-      ["two-wheeler", 30],
+  it("totals weekly kilometres and travellers per mode the household uses", () => {
+    expect([...weeklyTripsByMode(makeIntake())]).toEqual([
+      ["car-petrol", { km: 120, travellers: 1 }],
+      ["two-wheeler", { km: 30, travellers: 2 }],
     ]);
   });
 
-  it("adds trips that share a mode and skips trips set to none", () => {
-    const travel = {
-      ...makeIntake().travel,
-      schoolRunMode: "car-petrol" as const,
-      commuteMode: "none" as const,
+  it("counts an escort plus the children on the school run, or one child when none are listed", () => {
+    const intake = makeIntake();
+    const withChildren = (children: number) =>
+      weeklyTripsByMode({ ...intake, household: { ...intake.household, children } }).get(
+        "two-wheeler",
+      )?.travellers;
+    expect(withChildren(3)).toBe(4);
+    expect(withChildren(0)).toBe(2);
+  });
+
+  it("merges trips that share a mode with km-weighted travellers and skips trips set to none", () => {
+    const intake = makeIntake();
+    const schoolOnly = {
+      ...intake,
+      travel: {
+        ...intake.travel,
+        schoolRunMode: "car-petrol" as const,
+        commuteMode: "none" as const,
+      },
     };
-    expect([...weeklyKmByMode(travel)]).toEqual([["car-petrol", 30]]);
-    const shared = { ...makeIntake().travel, schoolRunMode: "car-petrol" as const };
-    expect(weeklyKmByMode(shared).get("car-petrol")).toBe(150);
+    expect([...weeklyTripsByMode(schoolOnly)]).toEqual([["car-petrol", { km: 30, travellers: 2 }]]);
+    const shared = {
+      ...intake,
+      travel: { ...intake.travel, schoolRunMode: "car-petrol" as const },
+    };
+    expect(weeklyTripsByMode(shared).get("car-petrol")).toEqual({ km: 150, travellers: 1.2 });
+    const idle = {
+      ...intake,
+      travel: {
+        ...intake.travel,
+        commuteKm: 0,
+        schoolRunMode: "car-petrol" as const,
+        schoolRunKm: 0,
+      },
+    };
+    expect(weeklyTripsByMode(idle).get("car-petrol")).toEqual({ km: 0, travellers: 1 });
   });
 });
