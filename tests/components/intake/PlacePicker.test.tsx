@@ -146,6 +146,7 @@ describe("PlacePicker search", () => {
     await user.type(searchBox(), "{Enter}");
 
     expect(fetchStub).not.toHaveBeenCalled();
+    expect(screen.getByText("Type at least 2 letters, then search.")).toBeVisible();
   });
 
   it("enables search once two characters are typed", async () => {
@@ -182,7 +183,7 @@ describe("PlacePicker search", () => {
     await user.type(searchBox(), "{Enter}");
 
     expect(await screen.findByRole("radio", { name: "New Delhi, India" })).toBeVisible();
-    expect(screen.getByText("1 places found. Choose yours below.")).toBeVisible();
+    expect(screen.getByText("1 place found. Choose it below.")).toBeVisible();
     expect(screen.queryByText("The request was cancelled.")).not.toBeInTheDocument();
   });
 
@@ -197,6 +198,21 @@ describe("PlacePicker search", () => {
 });
 
 describe("PlacePicker current location", () => {
+  it("asks for a coarse, recent, time-limited position", async () => {
+    const getPosition = vi.fn<Geolocation["getCurrentPosition"]>();
+    stubGeolocation(getPosition);
+    const user = userEvent.setup();
+    render(<PlacePicker place={null} error={undefined} onChange={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Use my current location" }));
+
+    expect(getPosition.mock.calls[0]?.[2]).toEqual({
+      enableHighAccuracy: false,
+      timeout: 10_000,
+      maximumAge: 600_000,
+    });
+  });
+
   it("rounds the device coordinates to two decimals", async () => {
     stubGeolocation((success) => {
       success(position(28.61234, 77.20987));

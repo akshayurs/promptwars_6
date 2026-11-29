@@ -48,4 +48,25 @@ describe("workspace storage", () => {
     expect(browserStorage()).toBeNull();
     getter.mockRestore();
   });
+
+  it("discards a workspace last saved more than 30 days ago", () => {
+    const now = Date.parse("2029-06-01T12:00:00.000Z");
+    const day = 86_400_000;
+    const recent = { ...makeWorkspace(), savedAt: new Date(now - 29 * day).toISOString() };
+    saveWorkspace(recent, window.localStorage);
+    expect(loadWorkspace(window.localStorage, now)).toEqual(recent);
+
+    saveWorkspace(
+      { ...recent, savedAt: new Date(now - 31 * day).toISOString() },
+      window.localStorage,
+    );
+    expect(loadWorkspace(window.localStorage, now)).toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("ages a workspace saved before savedAt existed by its air data", () => {
+    saveWorkspace(makeWorkspace(), window.localStorage);
+    const later = Date.parse(makeWorkspace().air.fetchedAt) + 31 * 86_400_000;
+    expect(loadWorkspace(window.localStorage, later)).toBeNull();
+  });
 });

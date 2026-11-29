@@ -18,17 +18,17 @@ describe("icons", () => {
     expect(svg).toHaveAttribute("focusable", "false");
   });
 
-  it("accepts a custom size class", () => {
-    const { container } = render(<Icons.CheckIcon className="size-8" />);
+  it("passes a caller's class through to the svg", () => {
+    const { container } = render(<Icons.ShareIcon className="test-icon" />);
 
-    expect(container.querySelector("svg")).toHaveClass("size-8");
+    expect(container.querySelector("svg.test-icon")).not.toBeNull();
   });
 
-  it("renders the logo mark with default and custom sizes", () => {
+  it("renders the logo mark as decoration, with or without a custom class", () => {
     const { container, rerender } = render(<Icons.LogoMark />);
-    expect(container.querySelector("svg")).toHaveClass("size-7");
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 
-    rerender(<Icons.LogoMark className="size-12" />);
-    expect(container.querySelector("svg")).toHaveClass("size-12");
+    rerender(<Icons.LogoMark className="test-logo" />);
+    expect(container.querySelector("svg.test-logo")).not.toBeNull();
   });
 });

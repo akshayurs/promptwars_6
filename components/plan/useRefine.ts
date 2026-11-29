@@ -17,6 +17,8 @@ const PENDING_TEXTS = {
 export type Refinement = {
   pending: PendingRequest;
   error: string;
+  /** Counts failed sends, so the panel can move focus to the field each time one fails. */
+  failures: number;
   notice: string;
   send: (instruction: string) => Promise<boolean>;
   undo: () => void;
@@ -28,14 +30,19 @@ export const useRefine = (
   dispatch: (action: WorkspaceAction) => void,
 ): Refinement => {
   const [error, setError] = useState("");
+  const [failures, setFailures] = useState(0);
   const [notice, setNotice] = useState("");
+  const fail = (message: string): false => {
+    setError(message);
+    setFailures((count) => count + 1);
+    return false;
+  };
   const pending = usePendingRequest(PENDING_TEXTS);
 
   const send = async (instruction: string): Promise<boolean> => {
     setNotice("");
     if (instruction.trim().length < LIMITS.minInstructionChars) {
-      setError(`Write at least ${String(LIMITS.minInstructionChars)} characters.`);
-      return false;
+      return fail(`Write at least ${String(LIMITS.minInstructionChars)} characters.`);
     }
     setError("");
     const signal = pending.begin();
@@ -45,11 +52,12 @@ export const useRefine = (
       return false;
     }
     if (!result.ok) {
-      setError(result.issues.instruction ?? result.message);
-      return false;
+      return fail(result.issues.instruction ?? result.message);
     }
     dispatch({ type: "refine", response: result.value });
-    setNotice("Plan updated. Choices you made are kept where the same items remain.");
+    setNotice(
+      result.value.reply ?? "Plan updated. Choices you made are kept where the same items remain.",
+    );
     return true;
   };
 
@@ -58,5 +66,5 @@ export const useRefine = (
     setNotice("Previous plan restored.");
   };
 
-  return { pending, error, notice, send, undo };
+  return { pending, error, failures, notice, send, undo };
 };

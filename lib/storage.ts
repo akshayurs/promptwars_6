@@ -1,6 +1,15 @@
 import { STORAGE_KEY } from "@/lib/constants";
 import { StoredWorkspaceSchema, type StoredWorkspace } from "@/lib/schema/workspace";
 
+// Retention for a plan nobody has touched: older workspaces are deleted when the app next loads.
+// Kept beside its only use; lib/constants.ts holds the shared tunables.
+const MAX_AGE_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** A workspace last saved more than the retention period before `now` (legacy ones use air time). */
+const isExpired = (workspace: StoredWorkspace, now: number): boolean =>
+  now - Date.parse(workspace.savedAt ?? workspace.air.fetchedAt) > MAX_AGE_DAYS * DAY_MS;
+
 // Storage access throws (e.g. SecurityError) when the browser blocks site data.
 const attempt = <T>(action: () => T, fallback: T): T => {
   try {
@@ -21,9 +30,10 @@ export const clearWorkspace = (storage: Storage | null = browserStorage()): void
   }, undefined);
 };
 
-/** The saved workspace if it is present and valid; invalid or outdated data is cleared. */
+/** The saved workspace if it is present, valid and recent; anything else is cleared. */
 export const loadWorkspace = (
   storage: Storage | null = browserStorage(),
+  now: number = Date.now(),
 ): StoredWorkspace | null => {
   if (!storage) {
     return null;
@@ -33,7 +43,7 @@ export const loadWorkspace = (
     return null;
   }
   const parsed = attempt(() => StoredWorkspaceSchema.safeParse(JSON.parse(raw)), null);
-  if (parsed?.success) {
+  if (parsed?.success && !isExpired(parsed.data, now)) {
     return parsed.data;
   }
   clearWorkspace(storage);

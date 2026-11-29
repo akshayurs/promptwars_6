@@ -1,3 +1,4 @@
+import { WORKSPACE_VERSION } from "@/lib/constants";
 import type { AirSnapshot, HourlyAir, Place } from "@/lib/schema/air";
 import type { PlanResponse } from "@/lib/schema/api";
 import type { Intake } from "@/lib/schema/intake";
@@ -83,6 +84,7 @@ export const makeIntake = (overrides: Partial<Intake> = {}): Intake => ({
     commuteDays: 5,
     schoolRunMode: "two-wheeler",
     schoolRunKm: 3,
+    schoolRunDays: 5,
     exerciseTime: "early-morning",
   },
   notes: "My son has asthma.",
@@ -193,11 +195,9 @@ export const makeContent = (): PlanContent => ({
   ],
 });
 
-let counter = 0;
-
-/** Deterministic UUIDs: 00000000-0000-4000-8000-000000000001, …002, … */
+/** Deterministic UUIDs: 00000000-0000-4000-8000-000000000001, …002, …; each factory counts alone. */
 export const sequentialIds = (): (() => string) => {
-  counter = 0;
+  let counter = 0;
   return () => {
     counter += 1;
     return `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`;
@@ -222,7 +222,7 @@ export const makePlan = (): Plan => {
 export const makeResponse = (): PlanResponse => ({ plan: makePlan(), air: makeAir() });
 
 export const makeWorkspace = (overrides: Partial<StoredWorkspace> = {}): StoredWorkspace => ({
-  version: 1,
+  version: WORKSPACE_VERSION,
   intake: makeIntake(),
   plan: makePlan(),
   air: makeAir(),

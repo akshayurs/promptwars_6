@@ -47,10 +47,6 @@ const icon = (paths: readonly string[]): ((props: IconProps) => ReactElement) =>
   return Icon;
 };
 
-export const SparklesIcon = icon([
-  "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z",
-  "M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
-]);
 export const WindIcon = icon([
   "M3 8h10a2.5 2.5 0 1 0-2.5-2.5",
   "M3 12h15a2.5 2.5 0 1 1-2.5 2.5",
@@ -72,7 +68,6 @@ export const MapPinIcon = icon([
   "M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z",
   "M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
 ]);
-export const CheckIcon = icon(["M5 12.5l4.5 4.5L19 7.5"]);
 export const ChevronDownIcon = icon(["M6 9l6 6 6-6"]);
 export const PrinterIcon = icon([
   "M7 8V3h10v5",
@@ -89,3 +84,4 @@ export const RefreshIcon = icon([
 ]);
 export const UndoIcon = icon(["M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"]);
 export const TrashIcon = icon(["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13"]);
+export const ShareIcon = icon(["M12 15V3", "M7.5 7.5L12 3l4.5 4.5", "M5 12v8h14v-8"]);

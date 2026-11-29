@@ -26,12 +26,19 @@ describe("HealthGuidance", () => {
         name: "People with asthma, COPD or heart conditions",
       })
       .closest("li")!;
-    expect(within(resp).getByText("Keep a rescue inhaler close")).toBeVisible();
+    expect(within(resp).getByText("Carry the reliever inhaler.")).toBeVisible();
     expect(within(resp).getByRole("heading", { name: "Watch for" })).toBeVisible();
-    expect(within(resp).getByText("Chest tightness")).toBeVisible();
+    expect(within(resp).getByText("Breathlessness at rest")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Children under 12" })).toBeVisible();
     expect(
       screen.queryByText("No extra guidance for this household today."),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps repeated model lines as separate list items", () => {
+    const [note] = makePlan().health;
+    render(<HealthGuidance notes={[{ ...note!, advice: ["Stay in", "Stay in"] }]} />);
+
+    expect(screen.getAllByText("Stay in")).toHaveLength(2);
   });
 });

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from
 import { usePendingRequest, type PendingRequest } from "@/components/usePendingRequest";
 import { requestPlan, type FieldIssues } from "@/lib/client";
 import { validateIntake, type IntakeFormValues } from "@/lib/intakeForm";
-import { workspaceStore } from "@/lib/workspaceStore";
+import type { WorkspaceAction } from "@/lib/workspace";
 
 const PENDING_TEXTS = {
   pending: "Reading live air data and writing your plan…",
@@ -18,7 +18,10 @@ const REQUEST_PREFIX = "intake.";
 
 const withoutPrefix = (issues: FieldIssues): FieldIssues =>
   Object.fromEntries(
-    Object.entries(issues).map(([path, message]) => [path.replace(REQUEST_PREFIX, ""), message]),
+    Object.entries(issues).map(([path, message]) => [
+      path.startsWith(REQUEST_PREFIX) ? path.slice(REQUEST_PREFIX.length) : path,
+      message,
+    ]),
   );
 
 export type IntakeSubmission = {
@@ -31,9 +34,12 @@ export type IntakeSubmission = {
 
 /**
  * Validates with the shared schema, posts the intake, starts the workspace and opens the plan.
- * Every failed attempt moves focus to the error summary.
+ * Every failed attempt moves focus to the error summary; a second submit while one runs is ignored.
  */
-export const useIntakeSubmit = (values: IntakeFormValues): IntakeSubmission => {
+export const useIntakeSubmit = (
+  values: IntakeFormValues,
+  dispatch: (action: WorkspaceAction) => void,
+): IntakeSubmission => {
   const router = useRouter();
   const [errors, setErrors] = useState<FieldIssues>({});
   const [formError, setFormError] = useState("");
@@ -71,7 +77,7 @@ export const useIntakeSubmit = (values: IntakeFormValues): IntakeSubmission => {
       report(withoutPrefix(result.issues), result.message);
       return;
     }
-    workspaceStore.dispatch({ type: "start", intake: validation.intake, response: result.value });
+    dispatch({ type: "start", intake: validation.intake, response: result.value });
     router.push("/plan");
   };
 
@@ -82,7 +88,9 @@ export const useIntakeSubmit = (values: IntakeFormValues): IntakeSubmission => {
     pending,
     submit: (event) => {
       event.preventDefault();
-      void send();
+      if (!pending.busy) {
+        void send();
+      }
     },
   };
 };

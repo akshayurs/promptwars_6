@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { downloadText, exportFileName, exportJson } from "@/lib/export";
+import { downloadText, exportFileName, exportJson, summaryText } from "@/lib/export";
 
-import { makeIntake, makeWorkspace, PLACE } from "../fixtures";
+import { makeAir, makeIntake, makeWorkspace, PLACE } from "../fixtures";
 
 describe("export", () => {
   it("names the file after the place and the forecast day", () => {
@@ -28,5 +28,24 @@ describe("export", () => {
     expect(create).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith("blob:clearair");
+  });
+
+  it("writes the plan as plain text with the day and the community actions", () => {
+    const lines = summaryText(makeWorkspace()).split("\n");
+    expect(lines.slice(0, 4)).toEqual([
+      `ClearAir plan for ${PLACE.label}`,
+      makeWorkspace().plan.headline,
+      "Air now: US AQI 228 (Very unhealthy), PM2.5 87.3 µg/m³.",
+      "Best time outdoors 13:00–15:00; stay in 19:00–21:00.",
+    ]);
+    expect(lines).toContain("- 20:00 Seal the bedroom: Close windows and run the purifier.");
+    expect(lines).toContain("- 07:00 (tomorrow) Indoor yoga: Move morning exercise indoors.");
+    expect(lines).toContain("With neighbours:");
+    expect(lines).toContain("- School AQI flags: Ask the school to fly AQI flags.");
+  });
+
+  it("leaves out outdoor windows when the forecast is empty", () => {
+    const text = summaryText(makeWorkspace({ air: makeAir({ hourly: [] }) }));
+    expect(text).not.toContain("Best time outdoors");
   });
 });

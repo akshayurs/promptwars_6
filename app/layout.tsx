@@ -6,6 +6,8 @@ import type { ReactElement, ReactNode } from "react";
 
 import { NavLink } from "@/components/NavLink";
 import { LogoMark } from "@/components/ui/Icons";
+import { TEXT_LINK } from "@/components/ui/styles";
+import { NavigationMemory } from "@/components/useHeadingFocus";
 import { THEME_COLORS } from "@/lib/constants";
 import { PAGE_TITLES } from "@/lib/messages";
 
@@ -36,6 +38,11 @@ const navLinks = [
   { href: "/plan/summary", label: PAGE_TITLES.summary },
 ] as const;
 
+const footerLinks = [
+  { href: "/methodology", label: PAGE_TITLES.methodology },
+  { href: "/accessibility", label: PAGE_TITLES.accessibility },
+] as const;
+
 export default async function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>): Promise<ReactElement> {
@@ -50,7 +57,7 @@ export default async function RootLayout({
         >
           Skip to main content
         </a>
-        <header className="print-hidden z-40 border-b border-line bg-surface-raised/85 backdrop-blur-md sticky-header:sticky sticky-header:top-0">
+        <header className="print-hidden z-40 border-b border-line bg-surface-raised sticky-header:sticky sticky-header:top-0">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
             <Link
               href="/"
@@ -75,11 +82,22 @@ export default async function RootLayout({
           tabIndex={-1}
           className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 focus:outline-none sm:py-12"
         >
-          {children}
+          <NavigationMemory>{children}</NavigationMemory>
         </main>
-        <footer className="print-hidden border-t border-line px-4 py-6 text-center text-sm text-ink-muted">
-          Live air data from Open-Meteo (CAMS). Plans are written by Gemini and stored only in this
-          browser. Not medical advice.
+        <footer className="print-hidden flex flex-col items-center gap-2 border-t border-line px-4 py-6 text-center text-sm text-ink-muted">
+          <p>
+            Live air data from Open-Meteo (CAMS). Plans are written by Gemini and stored only in
+            this browser. Not medical advice.
+          </p>
+          <ul className="flex flex-wrap justify-center gap-x-6">
+            {footerLinks.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} className={`${TEXT_LINK} inline-flex min-h-11 items-center`}>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </footer>
       </body>
     </html>

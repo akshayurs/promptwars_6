@@ -20,6 +20,9 @@ describe("root layout", () => {
     expect(html).toContain('<main id="main"');
     expect(html).toContain("Page body");
     expect(html).toContain("Not medical advice.");
+    expect(html).toContain('href="/methodology"');
+    expect(html).toContain('href="/accessibility"');
+    expect(html).not.toContain("backdrop-blur");
   });
 
   it("describes the app and themes the browser chrome", () => {

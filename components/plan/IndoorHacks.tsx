@@ -17,7 +17,7 @@ const COST_LABELS: Record<IndoorHack["cost"], string> = {
   high: "Higher cost",
 };
 
-/** Indoor air fixes, cheapest first as the model ordered them, each with steps and its effect. */
+/** Indoor air fixes, cheapest first, each with steps and its effect. */
 export const IndoorHacks = ({ hacks, committed, onToggle }: IndoorHacksProps): ReactElement => (
   <ul className="flex flex-col gap-3">
     {hacks.map((hack) => (
@@ -31,8 +31,9 @@ export const IndoorHacks = ({ hacks, committed, onToggle }: IndoorHacksProps): R
           </span>
         </p>
         <ol className="list-decimal pl-5 text-sm">
-          {hack.steps.map((step) => (
-            <li key={step}>{step}</li>
+          {hack.steps.map((step, index) => (
+            // Model text can repeat, so the position keeps keys unique.
+            <li key={`${String(index)}-${step}`}>{step}</li>
           ))}
         </ol>
         <p className="text-sm text-ink-muted">

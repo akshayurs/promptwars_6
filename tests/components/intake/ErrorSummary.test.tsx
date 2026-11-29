@@ -9,10 +9,14 @@ describe("ErrorSummary", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("uses a generic title and links each issue to its field id", () => {
+  it("uses a generic title and links each issue, named by its field, to the field id", () => {
     render(
       <ErrorSummary
-        errors={{ "household.adults": "Add one adult", "travel.commuteKm": "Enter distance" }}
+        errors={{
+          "household.adults": "Add one adult",
+          "travel.commuteKm": "Enter distance",
+          "place.label": "Too long",
+        }}
         message=""
       />,
     );
@@ -20,14 +24,25 @@ describe("ErrorSummary", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveAccessibleName("Please fix the following");
     expect(alert).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByRole("link", { name: "Add one adult" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Adults: Add one adult" })).toHaveAttribute(
       "href",
       "#intake-household-adults",
     );
-    expect(screen.getByRole("link", { name: "Enter distance" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "One way (km): Enter distance" })).toHaveAttribute(
       "href",
       "#intake-travel-commuteKm",
     );
+    expect(screen.getByRole("link", { name: "Too long" })).toHaveAttribute(
+      "href",
+      "#intake-place-label",
+    );
+  });
+
+  it("forwards its ref so the form can move focus to it", () => {
+    const ref = { current: null as HTMLDivElement | null };
+    render(<ErrorSummary ref={ref} errors={{}} message="Network error" />);
+
+    expect(ref.current).toBe(screen.getByRole("alert"));
   });
 
   it("shows a message alone without an empty list", () => {

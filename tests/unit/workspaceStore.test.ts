@@ -59,4 +59,14 @@ describe("createWorkspaceStore", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: null }));
     expect(listener).toHaveBeenCalledTimes(2);
   });
+
+  it("stamps every saved change with the time it was saved", () => {
+    const clock = (): Date => new Date("2029-06-02T08:00:00.000Z");
+    const store = createWorkspaceStore(() => window.localStorage, clock);
+    store.dispatch(start);
+    expect(store.getSnapshot().workspace?.savedAt).toBe("2029-06-02T08:00:00.000Z");
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null")).toMatchObject({
+      savedAt: "2029-06-02T08:00:00.000Z",
+    });
+  });
 });

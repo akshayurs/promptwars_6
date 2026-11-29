@@ -25,16 +25,29 @@ const persist = (workspace: WorkspaceState, storage: Storage | null): boolean =>
   return saveWorkspace(workspace, storage);
 };
 
+const stamped = (workspace: WorkspaceState, now: Date): WorkspaceState =>
+  workspace === null ? null : { ...workspace, savedAt: now.toISOString() };
+
 /**
  * External store for `useSyncExternalStore`: loads the saved workspace lazily, writes every change
- * through to storage, reports writes the browser refused and follows changes made in other tabs.
+ * through to storage with the time it was saved, reports writes the browser refused and follows
+ * changes made in other tabs.
+ *
+ * @internal The app uses the `workspaceStore` singleton; tests build stores over fake storage.
  */
-export const createWorkspaceStore = (storage: () => Storage | null): WorkspaceStore => {
+export const createWorkspaceStore = (
+  storage: () => Storage | null,
+  clock: () => Date = () => new Date(),
+): WorkspaceStore => {
   let snapshot: ReadySnapshot | null = null;
   const listeners = new Set<() => void>();
 
   const current = (): ReadySnapshot => {
-    snapshot ??= { status: "ready", workspace: loadWorkspace(storage()), saveFailed: false };
+    snapshot ??= {
+      status: "ready",
+      workspace: loadWorkspace(storage(), clock().getTime()),
+      saveFailed: false,
+    };
     return snapshot;
   };
   const notify = (): void => {
@@ -63,10 +76,11 @@ export const createWorkspaceStore = (storage: () => Storage | null): WorkspaceSt
     getServerSnapshot: () => LOADING,
     dispatch: (action) => {
       const before = current();
-      const workspace = workspaceReducer(before.workspace, action);
-      if (workspace === before.workspace) {
+      const next = workspaceReducer(before.workspace, action);
+      if (next === before.workspace) {
         return;
       }
+      const workspace = stamped(next, clock());
       snapshot = { status: "ready", workspace, saveFailed: !persist(workspace, storage()) };
       notify();
     },

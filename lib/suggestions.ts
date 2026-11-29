@@ -1,12 +1,14 @@
-import { summarizeAir } from "@/lib/air/describe";
-import type { StoredWorkspace } from "@/lib/schema/workspace";
+import type { AirSummary } from "@/lib/air/describe";
+import type { Intake } from "@/lib/schema/intake";
 
+// How many one-tap follow-ups fit under the refine box; only used here.
 const MAX_SUGGESTIONS = 3;
 
 /** Follow-up requests that fit this household and today's air, for one-tap refinement. */
-export const refineSuggestions = ({ intake, air }: StoredWorkspace): string[] => {
-  const { windows } = summarizeAir(air);
-  const { home, travel, household } = intake;
+export const refineSuggestions = (
+  { home, travel, household }: Intake,
+  { windows }: Pick<AirSummary, "windows">,
+): string[] => {
   const candidates: Array<string | false> = [
     windows !== null &&
       `I have to be outside between ${windows.worst.start} and ${windows.worst.end}. How do I protect myself?`,

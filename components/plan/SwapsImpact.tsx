@@ -4,7 +4,7 @@ import { CommitToggle } from "@/components/plan/CommitToggle";
 import { ArrowRightIcon } from "@/components/ui/Icons";
 import { badgeClass } from "@/components/ui/styles";
 import { WEEKS_PER_YEAR } from "@/lib/constants";
-import { swapImpact, type SwapImpact } from "@/lib/impact";
+import { co2eChange, swapImpact, type SwapImpact } from "@/lib/impact";
 import type { Swap } from "@/lib/schema/plan";
 
 type SwapsImpactProps = {
@@ -17,18 +17,20 @@ const ImpactLine = ({ impact }: { impact: SwapImpact }): ReactElement | null => 
   if (impact.kind === "none") {
     return null;
   }
-  const yearly = Math.round(impact.kgCo2ePerWeek * WEEKS_PER_YEAR);
+  const weekly = co2eChange(impact.kgCo2ePerWeek);
+  const yearly = Math.round(weekly.amount * WEEKS_PER_YEAR);
   return (
     <div className="flex flex-col gap-1 rounded-lg bg-surface-muted p-3 text-sm">
       <p className="flex flex-wrap items-center gap-2 font-semibold">
         <span className={badgeClass(impact.kind === "calculated" ? "success" : "warning")}>
           {impact.kind === "calculated" ? "Calculated" : "AI estimate"}
         </span>
-        {impact.kgCo2ePerWeek >= 0
-          ? `Saves ${String(impact.kgCo2ePerWeek)} kg CO₂e a week (${String(yearly)} kg a year)`
-          : `Adds ${String(-impact.kgCo2ePerWeek)} kg CO₂e a week`}
+        {`${String(weekly.amount)} kg CO₂e a week ${weekly.verb} (${String(yearly)} kg a year)`}
       </p>
       <p className="text-ink-muted">{impact.basis}</p>
+      {impact.kind === "calculated" && impact.removesLocalExhaust ? (
+        <p>Also takes your exhaust (particles and NO₂) off the streets you travel.</p>
+      ) : null}
     </div>
   );
 };

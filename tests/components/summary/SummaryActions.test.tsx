@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { SummaryActions } from "@/components/summary/SummaryActions";
-import { exportJson } from "@/lib/export";
+import { exportJson, summaryText } from "@/lib/export";
 
 import { makeWorkspace } from "../fixtures";
 
@@ -38,7 +38,20 @@ beforeEach(() => {
 afterEach(() => {
   Reflect.deleteProperty(URL, "createObjectURL");
   Reflect.deleteProperty(URL, "revokeObjectURL");
+  Reflect.deleteProperty(navigator, "share");
 });
+
+const stubShare = (share: (data: ShareData) => Promise<void>): ReturnType<typeof vi.fn> => {
+  const stub = vi.fn(share);
+  Object.defineProperty(navigator, "share", { configurable: true, writable: true, value: stub });
+  return stub;
+};
+
+const clickShare = async (): Promise<void> => {
+  const user = userEvent.setup();
+  render(<SummaryActions workspace={makeWorkspace()} dispatch={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Share" }));
+};
 
 describe("SummaryActions", () => {
   it("prints the page", async () => {
@@ -70,7 +83,10 @@ describe("SummaryActions", () => {
     expect(blob?.type).toBe("application/json");
     expect(await blob?.text()).toBe(exportJson(workspace));
     expect(downloads).toEqual([
-      { href: "blob:clearair-test", name: "clearair-delhi-india-2029-06-01.json" },
+      {
+        href: "blob:clearair-test",
+        name: "clearair-delhi-national-capital-territory-of-delh-2029-06-01.json",
+      },
     ]);
     expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:clearair-test");
   });
@@ -100,5 +116,70 @@ describe("SummaryActions", () => {
 
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "clear" });
     expect(push).toHaveBeenCalledExactlyOnceWith("/");
+  });
+
+  it("opens the share sheet with the plan as text", async () => {
+    const share = stubShare(() => Promise.resolve());
+
+    await clickShare();
+
+    expect(share).toHaveBeenCalledExactlyOnceWith({
+      title: "ClearAir plan",
+      text: summaryText(makeWorkspace()),
+    });
+    expect(await screen.findByText("Plan shared.")).toBeVisible();
+  });
+
+  it("says nothing when the share sheet is dismissed", async () => {
+    const share = stubShare(() => Promise.reject(new DOMException("Dismissed", "AbortError")));
+
+    await clickShare();
+
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("copies the plan when the browser has no share sheet", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+
+    await clickShare();
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(summaryText(makeWorkspace()));
+    expect(await screen.findByText(/Plan copied\. Paste it into a message/u)).toBeVisible();
+  });
+
+  it("points to print and export when neither sharing nor copying works", async () => {
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Denied"));
+
+    await clickShare();
+
+    expect(
+      await screen.findByText("Sharing is not available here. Use Print or Export instead."),
+    ).toBeVisible();
+  });
+
+  it("disarms the delete confirmation when focus leaves the button", async () => {
+    const user = userEvent.setup();
+    render(<SummaryActions workspace={makeWorkspace()} dispatch={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Clear saved plan" }));
+    await user.tab();
+
+    expect(screen.getByRole("button", { name: "Clear saved plan" })).toBeVisible();
+  });
+
+  it("disarms the delete confirmation after a few seconds", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const dispatch = vi.fn();
+    render(<SummaryActions workspace={makeWorkspace()} dispatch={dispatch} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear saved plan" }));
+    act(() => {
+      vi.advanceTimersByTime(8_000);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear saved plan" }));
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Confirm: delete saved plan" })).toBeVisible();
   });
 });

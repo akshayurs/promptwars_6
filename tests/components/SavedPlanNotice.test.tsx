@@ -8,10 +8,11 @@ import { resetWorkspace, seedWorkspace } from "./helpers";
 afterEach(resetWorkspace);
 
 describe("SavedPlanNotice", () => {
-  it("renders nothing when no plan is saved", () => {
+  it("keeps an empty slot when no plan is saved, so the form never moves", () => {
     const { container } = render(<SavedPlanNotice />);
 
-    expect(container).toBeEmptyDOMElement();
+    expect(container.firstElementChild).toBeEmptyDOMElement();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("names the saved place and links to the plan", () => {
@@ -24,7 +25,9 @@ describe("SavedPlanNotice", () => {
     );
     render(<SavedPlanNotice />);
 
-    expect(screen.getByText(/You have a saved plan for Lahore, Pakistan\./u)).toBeVisible();
+    expect(
+      screen.getByText("Form filled in from your saved plan for Lahore, Pakistan."),
+    ).toBeVisible();
     expect(screen.getByRole("link", { name: "Open your plan" })).toHaveAttribute("href", "/plan");
   });
 });

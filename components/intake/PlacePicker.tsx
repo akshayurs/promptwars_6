@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent, type ReactElement } from "react";
+import { memo, useState, type KeyboardEvent, type ReactElement } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -8,6 +8,7 @@ import { MapPinIcon } from "@/components/ui/Icons";
 import { LIMITS } from "@/lib/constants";
 import type { Place } from "@/lib/schema/air";
 
+import { FIELD_LABELS } from "./fieldLabels";
 import { usePlaceSearch } from "./usePlaceSearch";
 
 export type PlacePickerProps = {
@@ -56,18 +57,18 @@ type SearchRowProps = {
 const SearchRow = ({ error, busy, onSearch }: SearchRowProps): ReactElement => {
   const [query, setQuery] = useState("");
   const canSearch = query.trim().length >= LIMITS.minQueryChars;
+  // A too-short search still runs so the status region can say why nothing happened.
   const runSearch = (): void => {
-    if (canSearch) {
-      onSearch(query.trim());
-    }
+    onSearch(query.trim());
   };
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
       <div className="flex-1">
         <TextField
           id="intake-place"
-          label="Town or city"
-          hint="We look up live air quality for this place. Only the area, not your address, is used."
+          label={FIELD_LABELS.place}
+          hint={`Required. Type at least ${String(LIMITS.minQueryChars)} letters, then search. We use only the area, not your address, to look up live air quality.`}
+          aria-required="true"
           value={query}
           maxLength={LIMITS.shortText}
           autoComplete="address-level2"
@@ -96,8 +97,7 @@ const SearchRow = ({ error, busy, onSearch }: SearchRowProps): ReactElement => {
   );
 };
 
-/** Location step: search by name or share the device location; the chosen place is announced. */
-export const PlacePicker = ({ place, error, onChange }: PlacePickerProps): ReactElement => {
+const Picker = ({ place, error, onChange }: PlacePickerProps): ReactElement => {
   const { matches, busy, message, search, locate } = usePlaceSearch();
   return (
     <div className="flex flex-col gap-3">
@@ -132,3 +132,6 @@ export const PlacePicker = ({ place, error, onChange }: PlacePickerProps): React
     </div>
   );
 };
+
+/** Location step: search by name or share the device location; the chosen place is announced. */
+export const PlacePicker = memo(Picker);

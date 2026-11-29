@@ -1,33 +1,60 @@
 "use client";
 
 import * as Tabs from "@radix-ui/react-tabs";
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 
 import { CommunityActions } from "@/components/plan/CommunityActions";
 import { HealthGuidance } from "@/components/plan/HealthGuidance";
 import { IndoorHacks } from "@/components/plan/IndoorHacks";
-import { PurifierSizer } from "@/components/plan/PurifierSizer";
 import { RoutineList } from "@/components/plan/RoutineList";
 import { SwapsImpact } from "@/components/plan/SwapsImpact";
 import { ClockIcon, HeartIcon, HomeIcon, LeafIcon, UsersIcon } from "@/components/ui/Icons";
+import { LoadingPlaceholder } from "@/components/ui/LoadingPlaceholder";
+import { TEXT_LINK } from "@/components/ui/styles";
 import type { StoredWorkspace } from "@/lib/schema/workspace";
 
-type PlanTabsProps = { workspace: StoredWorkspace; onToggle: (id: string) => void };
+// The sizer sits below the fold of a tab that is not open at first, so its code loads on demand.
+const PurifierSizer = dynamic(
+  () => import("@/components/plan/PurifierSizer").then((module) => module.PurifierSizer),
+  { loading: () => <LoadingPlaceholder label="the purifier sizer" className="h-64" /> },
+);
+
+type PlanTabsProps = {
+  workspace: StoredWorkspace;
+  committed: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+};
 
 type TabDefinition = { value: string; label: string; icon: ReactNode; panel: ReactNode };
 
+// The active tab is marked by a --brand underline (3:1 or more against every surface), not only
+// by its tint; forced-colours mode recolours the same border.
 const TRIGGER =
-  "flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink data-[state=active]:bg-brand-soft data-[state=active]:font-semibold data-[state=active]:text-brand";
+  "flex min-h-11 items-center gap-1.5 rounded-t-lg border-b-2 border-transparent px-3 text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink data-[state=active]:border-brand data-[state=active]:bg-brand-soft data-[state=active]:font-semibold data-[state=active]:text-brand";
 
-const tabsFor = ({ workspace, onToggle }: PlanTabsProps): TabDefinition[] => {
-  const { plan, air } = workspace;
-  const committed = new Set(workspace.commitments);
+const METHODOLOGY_LINK = (
+  <Link href="/methodology#emissions" className={`${TEXT_LINK} min-h-11 w-fit content-center`}>
+    How we calculate these figures
+  </Link>
+);
+
+const tabsFor = ({ workspace, committed, onToggle }: PlanTabsProps): TabDefinition[] => {
+  const { plan, air, intake } = workspace;
   return [
     {
       value: "routine",
       label: "Today's routine",
       icon: <ClockIcon />,
-      panel: <RoutineList routine={plan.routine} hourly={air.hourly} localNow={air.current.time} />,
+      panel: (
+        <RoutineList
+          routine={plan.routine}
+          hourly={air.hourly}
+          localNow={air.current.time}
+          exerciseTime={intake.travel.exerciseTime}
+        />
+      ),
     },
     {
       value: "indoor",
@@ -36,7 +63,11 @@ const tabsFor = ({ workspace, onToggle }: PlanTabsProps): TabDefinition[] => {
       panel: (
         <div className="flex flex-col gap-4">
           <IndoorHacks hacks={plan.indoorHacks} committed={committed} onToggle={onToggle} />
-          <PurifierSizer />
+          <PurifierSizer
+            rooms={intake.home.rooms}
+            purifiers={intake.home.purifiers}
+            pm25={air.current.pm25}
+          />
         </div>
       ),
     },
@@ -44,7 +75,12 @@ const tabsFor = ({ workspace, onToggle }: PlanTabsProps): TabDefinition[] => {
       value: "swaps",
       label: "Swaps and impact",
       icon: <LeafIcon />,
-      panel: <SwapsImpact swaps={plan.swaps} committed={committed} onToggle={onToggle} />,
+      panel: (
+        <div className="flex flex-col gap-3">
+          <SwapsImpact swaps={plan.swaps} committed={committed} onToggle={onToggle} />
+          {METHODOLOGY_LINK}
+        </div>
+      ),
     },
     {
       value: "health",
@@ -68,7 +104,7 @@ export const PlanTabs = (props: PlanTabsProps): ReactElement => {
     <Tabs.Root defaultValue="routine" className="flex min-w-0 flex-col gap-4">
       <Tabs.List
         aria-label="Plan sections"
-        className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface-raised p-1"
+        className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface-raised p-1"
       >
         {tabs.map((tab) => (
           <Tabs.Trigger key={tab.value} value={tab.value} className={TRIGGER}>
@@ -79,6 +115,7 @@ export const PlanTabs = (props: PlanTabsProps): ReactElement => {
       </Tabs.List>
       {tabs.map((tab) => (
         <Tabs.Content key={tab.value} value={tab.value} className="focus-visible:outline-2">
+          <h2 className="sr-only">{tab.label}</h2>
           {tab.panel}
         </Tabs.Content>
       ))}

@@ -1,33 +1,38 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 
 import { useRefine, type Refinement } from "@/components/plan/useRefine";
 import { Button } from "@/components/ui/Button";
 import { TextAreaField } from "@/components/ui/Field";
 import { UndoIcon } from "@/components/ui/Icons";
 import { CARD_PADDED, SECTION_HEADING } from "@/components/ui/styles";
+import type { AirSummary } from "@/lib/air/describe";
 import { LIMITS } from "@/lib/constants";
 import type { StoredWorkspace } from "@/lib/schema/workspace";
 import { refineSuggestions } from "@/lib/suggestions";
 import type { WorkspaceAction } from "@/lib/workspace";
 
-type RefinePanelProps = { workspace: StoredWorkspace; dispatch: (action: WorkspaceAction) => void };
+type RefinePanelProps = {
+  workspace: StoredWorkspace;
+  summary: AirSummary;
+  dispatch: (action: WorkspaceAction) => void;
+};
 
 const Suggestions = ({
-  workspace,
+  suggestions,
   refine,
 }: {
-  workspace: StoredWorkspace;
+  suggestions: readonly string[];
   refine: Refinement;
 }): ReactElement => (
   <fieldset className="flex flex-col gap-2">
     <legend className="mb-1 text-sm text-ink-muted">Or try one of these</legend>
-    {refineSuggestions(workspace).map((suggestion) => (
+    {suggestions.map((suggestion) => (
       <Button
         key={suggestion}
         variant="secondary"
-        className="justify-start text-left font-normal"
+        align="start"
         aria-disabled={refine.pending.busy}
         onClick={() => {
           if (!refine.pending.busy) {
@@ -41,11 +46,50 @@ const Suggestions = ({
   </fieldset>
 );
 
-/** "What if" follow-ups that rewrite the plan, with one-step undo. */
-export const RefinePanel = ({ workspace, dispatch }: RefinePanelProps): ReactElement => {
-  const [instruction, setInstruction] = useState("");
-  const refine = useRefine(workspace, dispatch);
+type ActionsProps = {
+  refine: Refinement;
+  canUndo: boolean;
+  submitRef: RefObject<HTMLButtonElement | null>;
+};
+
+// Cancel and Undo disappear once used, so focus moves to "Update plan" instead of being lost.
+const Actions = ({ refine, canUndo, submitRef }: ActionsProps): ReactElement => {
   const { pending } = refine;
+  const thenFocusSubmit = (action: () => void) => () => {
+    action();
+    submitRef.current?.focus();
+  };
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button ref={submitRef} type="submit" busy={pending.busy} busyLabel="Updating…">
+        Update plan
+      </Button>
+      {pending.busy ? (
+        <Button variant="ghost" onClick={thenFocusSubmit(pending.cancel)}>
+          Cancel
+        </Button>
+      ) : null}
+      {canUndo && !pending.busy ? (
+        <Button variant="secondary" onClick={thenFocusSubmit(refine.undo)}>
+          <UndoIcon className="size-4" /> Undo last update
+        </Button>
+      ) : null}
+    </div>
+  );
+};
+
+/** "What if" follow-ups that rewrite the plan, with one-step undo. */
+export const RefinePanel = ({ workspace, summary, dispatch }: RefinePanelProps): ReactElement => {
+  const [instruction, setInstruction] = useState("");
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const refine = useRefine(workspace, dispatch);
+  // A failed send moves focus to the field, whose error is then read out with its label.
+  useEffect(() => {
+    if (refine.failures > 0) {
+      fieldRef.current?.focus();
+    }
+  }, [refine.failures]);
   return (
     <section aria-labelledby="refine-title" className={`${CARD_PADDED} flex flex-col gap-4`}>
       <h2 id="refine-title" className={SECTION_HEADING}>
@@ -64,6 +108,7 @@ export const RefinePanel = ({ workspace, dispatch }: RefinePanelProps): ReactEle
         }}
       >
         <TextAreaField
+          ref={fieldRef}
           id="refine-instruction"
           label="What changed, or what should the plan do differently?"
           maxLength={LIMITS.longText}
@@ -73,25 +118,11 @@ export const RefinePanel = ({ workspace, dispatch }: RefinePanelProps): ReactEle
           }}
           {...(refine.error === "" ? {} : { error: refine.error })}
         />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" busy={pending.busy} busyLabel="Updating…">
-            Update plan
-          </Button>
-          {pending.busy ? (
-            <Button variant="ghost" onClick={pending.cancel}>
-              Cancel
-            </Button>
-          ) : null}
-          {workspace.previous !== null && !pending.busy ? (
-            <Button variant="secondary" onClick={refine.undo}>
-              <UndoIcon className="size-4" /> Undo last update
-            </Button>
-          ) : null}
-        </div>
+        <Actions refine={refine} canUndo={workspace.previous !== null} submitRef={submitRef} />
       </form>
-      <Suggestions workspace={workspace} refine={refine} />
+      <Suggestions suggestions={refineSuggestions(workspace.intake, summary)} refine={refine} />
       <p role="status" aria-live="polite" className="text-sm text-ink-muted">
-        {pending.statusText || refine.notice}
+        {refine.pending.statusText || refine.notice}
       </p>
     </section>
   );

@@ -4,14 +4,24 @@ import type { ComponentPropsWithRef, MouseEvent, ReactElement } from "react";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
+type Align = "center" | "start";
+
 export type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: Variant;
   busy?: boolean;
   busyLabel?: string;
+  /** "start" for full-width, left-aligned choices such as suggestion lists. */
+  align?: Align;
+};
+
+// Alignment and weight live in ALIGNS, never in BASE, so the two never compete in the class list.
+const ALIGNS: Record<Align, string> = {
+  center: "justify-center text-center font-semibold",
+  start: "justify-start text-left font-normal",
 };
 
 const BASE =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:active:translate-y-0 forced-colors:border";
+  "inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:active:translate-y-0 forced-colors:border";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
@@ -35,6 +45,7 @@ export const Button = ({
   variant = "primary",
   busy = false,
   busyLabel = "Working…",
+  align = "center",
   children,
   className = "",
   type = "button",
@@ -47,7 +58,7 @@ export const Button = ({
     type={type}
     aria-busy={busy || undefined}
     aria-disabled={busy || ariaDisabled}
-    className={`${BASE} ${VARIANTS[variant]} ${className}`}
+    className={`${BASE} ${ALIGNS[align]} ${VARIANTS[variant]} ${className}`}
     onClick={(event: MouseEvent<HTMLButtonElement>) => {
       if (busy) {
         event.preventDefault();

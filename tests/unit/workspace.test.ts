@@ -20,7 +20,12 @@ describe("workspaceReducer", () => {
       intake: makeIntake(),
       response: makeResponse(),
     });
-    expect(state).toMatchObject({ version: 1, commitments: [], previous: null });
+    expect(state).toMatchObject({
+      version: 1,
+      commitments: [],
+      previous: null,
+      planWrittenAt: makeAir().fetchedAt,
+    });
   });
 
   it("ignores updates without a workspace and clears to null", () => {
@@ -71,5 +76,36 @@ describe("workspaceReducer", () => {
     const state = makeWorkspace();
     const air = makeAir({ fetchedAt: "2029-06-01T12:00:00.000Z" });
     expect(workspaceReducer(state, { type: "updateAir", air })).toEqual({ ...state, air });
+  });
+
+  it("ignores a refreshed snapshot older than the air already shown", () => {
+    const state = makeWorkspace();
+    const older = makeAir({ fetchedAt: "2029-06-01T09:00:00.000Z" });
+    expect(workspaceReducer(state, { type: "updateAir", air: older })).toBe(state);
+  });
+
+  it("keeps newer air when a refinement lands after a refresh, and dates the new plan", () => {
+    const state = makeWorkspace({ air: makeAir({ fetchedAt: "2029-06-01T12:00:00.000Z" }) });
+    const next = workspaceReducer(state, {
+      type: "refine",
+      response: { plan: makePlan(), air: makeAir() },
+    });
+    expect(next?.air).toBe(state.air);
+    expect(next?.planWrittenAt).toBe(makeAir().fetchedAt);
+  });
+
+  it("restores the earlier plan's writing time on undo", () => {
+    const written = "2029-06-01T08:00:00.000Z";
+    const state = makeWorkspace({ planWrittenAt: written });
+    const refined = workspaceReducer(state, { type: "refine", response: makeResponse() });
+    expect(refined?.previous?.planWrittenAt).toBe(written);
+    const undone = workspaceReducer(refined, { type: "undo" });
+    expect(undone?.planWrittenAt).toBe(written);
+  });
+
+  it("drops the writing time on undo when the earlier plan had none", () => {
+    const refined = workspaceReducer(makeWorkspace(), { type: "refine", response: makeResponse() });
+    const undone = workspaceReducer(refined, { type: "undo" });
+    expect(undone).not.toHaveProperty("planWrittenAt");
   });
 });

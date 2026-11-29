@@ -3,55 +3,86 @@ import userEvent from "@testing-library/user-event";
 
 import { PurifierSizer } from "@/components/plan/PurifierSizer";
 
+const renderSizer = (rooms = 3, purifiers = 0): void => {
+  render(<PurifierSizer rooms={rooms} purifiers={purifiers} pm25={87.3} />);
+};
+
+const field = (name: string): HTMLElement => screen.getByRole("textbox", { name });
+
 describe("PurifierSizer", () => {
-  it("sizes a default 12 m² bedroom for five air changes an hour", () => {
-    render(<PurifierSizer />);
+  it("sizes a default 12 m² bedroom for five air changes an hour, in plain words", () => {
+    renderSizer();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /clean-air delivery rate \(CADR.*at least 162 m³ an hour \(95 CFM, cubic feet per minute\).*this 32 m³ room, as AHAM, the US appliance makers' association/u,
+    );
+  });
+
+  it("relates the advice to the household's rooms, purifiers and outdoor PM2.5", () => {
+    renderSizer();
 
     expect(
-      screen.getByText(/at least 162 m³\/h \(95 CFM\).*this 32 m³ room, as AHAM recommends/u),
+      screen.getByText(
+        /Outdoor PM2\.5 is 87\.3 µg\/m³ now\. Your home has 3 rooms and 0 purifiers, so 3 rooms still need one\./u,
+      ),
     ).toBeVisible();
   });
 
-  it("recalculates when the area changes", async () => {
+  it.each([
+    [2, 1, "2 rooms and 1 purifier, so 1 room still needs one"],
+    [1, 2, "1 room and 2 purifiers, so every room can have one"],
+  ])("words %i rooms with %i purifiers correctly", (rooms, purifiers, text) => {
+    renderSizer(rooms, purifiers);
+
+    expect(screen.getByText(new RegExp(text, "u"))).toBeVisible();
+  });
+
+  it("uses text inputs with a decimal keypad instead of spinners", () => {
+    renderSizer();
+
+    expect(field("Floor area (m²)")).toHaveAttribute("inputmode", "decimal");
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+  });
+
+  it("announces the new size once typing settles", async () => {
     const user = userEvent.setup();
-    render(<PurifierSizer />);
+    renderSizer();
 
-    const area = screen.getByRole("spinbutton", { name: "Floor area (m²)" });
-    await user.clear(area);
-    await user.type(area, "20");
+    await user.clear(field("Floor area (m²)"));
+    await user.type(field("Floor area (m²)"), "20");
 
-    expect(screen.getByText(/at least 270 m³\/h/u)).toBeVisible();
+    expect(await screen.findByText(/at least 270 m³ an hour/u)).toBeVisible();
   });
 
   it("recalculates when the ceiling height changes", async () => {
     const user = userEvent.setup();
-    render(<PurifierSizer />);
+    renderSizer();
 
-    const ceiling = screen.getByRole("spinbutton", { name: "Ceiling height (m)" });
-    await user.clear(ceiling);
-    await user.type(ceiling, "3");
+    await user.clear(field("Ceiling height (m)"));
+    await user.type(field("Ceiling height (m)"), "3");
 
-    expect(screen.getByText(/at least 180 m³\/h/u)).toBeVisible();
+    expect(await screen.findByText(/at least 180 m³ an hour/u)).toBeVisible();
   });
 
   it.each([
-    ["Floor area (m²)", "2"],
-    ["Floor area (m²)", "500"],
-    ["Floor area (m²)", ""],
-    ["Ceiling height (m)", "1"],
-    ["Ceiling height (m)", "9"],
-  ])("asks for a value in range when %s is %j", async (label, value) => {
+    ["Floor area (m²)", "2", "Enter a number from 4 to 200 m²"],
+    ["Floor area (m²)", "500", "Enter a number from 4 to 200 m²"],
+    ["Floor area (m²)", "", "Enter a number from 4 to 200 m²"],
+    ["Ceiling height (m)", "1", "Enter a number from 2 to 6 m"],
+    ["Ceiling height (m)", "9", "Enter a number from 2 to 6 m"],
+  ])("marks %s invalid when it is %j", async (label, value, message) => {
     const user = userEvent.setup();
-    render(<PurifierSizer />);
+    renderSizer();
 
-    const field = screen.getByRole("spinbutton", { name: label });
-    await user.clear(field);
+    await user.clear(field(label));
     if (value !== "") {
-      await user.type(field, value);
+      await user.type(field(label), value);
     }
 
+    expect(field(label)).toBeInvalid();
+    expect(field(label)).toHaveAccessibleDescription(message);
     expect(
-      screen.getByText("Enter an area between 4 and 200 m² and a ceiling between 2 and 6 m."),
+      await screen.findByText("Fix the highlighted size to see the purifier you need."),
     ).toBeVisible();
   });
 });

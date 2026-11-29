@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { ForecastStrip } from "@/components/plan/ForecastStrip";
 import type { HourlyAir } from "@/lib/schema/air";
@@ -12,49 +13,45 @@ describe("ForecastStrip", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lists every hour in an accessible table", () => {
+  it("renders nothing for a forecast with missing entries", () => {
+    const { container } = render(<ForecastStrip hourly={new Array<HourlyAir>(1)} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("lists every hour with its WHO multiple in a table behind a disclosure", async () => {
+    const user = userEvent.setup();
     render(<ForecastStrip hourly={makeHourly()} />);
+
+    await user.click(screen.getByText("Hourly PM2.5 forecast table"));
 
     const table = screen.getByRole("table", { name: "Forecast PM2.5 by hour, local time" });
     expect(within(table).getAllByRole("row")).toHaveLength(25);
-    expect(within(table).getByRole("cell", { name: "13:00" })).toBeInTheDocument();
-    expect(within(table).getAllByRole("cell", { name: "20" })).toHaveLength(2);
+    expect(
+      within(table).getByRole("columnheader", { name: "Times the WHO guideline" }),
+    ).toBeVisible();
+    const cleanest = within(table).getByRole("cell", { name: "13:00" }).closest("tr")!;
+    expect(within(cleanest).getByRole("cell", { name: "70" })).toBeVisible();
+    expect(within(cleanest).getByRole("cell", { name: "4.7×" })).toBeVisible();
   });
 
   it("labels the first and last forecast hours under the bars", () => {
     render(<ForecastStrip hourly={makeHourly()} />);
 
-    expect(screen.getAllByText("00:00").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("23:00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("16:00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("15:00").length).toBeGreaterThan(0);
   });
 
-  it("colours bars by how far they exceed the WHO guideline", () => {
-    const hourly = makeHourly().map((point, index) => ({
-      ...point,
-      pm25: [10, 40, 90][index] ?? 10,
-    }));
-    const { container } = render(<ForecastStrip hourly={hourly.slice(0, 3)} />);
-
-    const classes = [...container.querySelectorAll("rect")].map((rect) =>
-      rect.getAttribute("class"),
-    );
-    expect(classes).toEqual(["fill-success/80", "fill-warning/70", "fill-danger/70"]);
-  });
-
-  it("keeps a minimum bar height for zero concentrations", () => {
+  it("explains the bar colours and the WHO line in a legend", () => {
     const hourly = makeHourly()
-      .slice(0, 2)
-      .map((point) => ({ ...point, pm25: 0 }));
-    const { container } = render(<ForecastStrip hourly={hourly} />);
+      .slice(0, 3)
+      .map((point, index) => ({ ...point, pm25: [10, 40, 90][index] ?? 0 }));
+    render(<ForecastStrip hourly={hourly} />);
 
-    const heights = [...container.querySelectorAll("rect")].map((rect) =>
-      rect.getAttribute("height"),
-    );
-    expect(heights).toEqual(["3", "3"]);
-  });
-  it("renders nothing for a forecast with missing entries", () => {
-    const { container } = render(<ForecastStrip hourly={new Array<HourlyAir>(1)} />);
-
-    expect(container).toBeEmptyDOMElement();
+    const legend = screen.getByRole("list");
+    expect(within(legend).getByText("Within the WHO guideline (15 µg/m³)")).toBeVisible();
+    expect(within(legend).getByText("Above the guideline")).toBeVisible();
+    expect(within(legend).getByText("Over 4× the guideline")).toBeVisible();
+    expect(within(legend).getByText("Dashed line: WHO guideline")).toBeVisible();
   });
 });

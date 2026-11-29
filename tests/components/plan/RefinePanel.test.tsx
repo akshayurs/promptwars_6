@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 
 import { RefinePanel } from "@/components/plan/RefinePanel";
 import { useWorkspace } from "@/components/useWorkspace";
+import { summarizeAir } from "@/lib/air/describe";
 import { RefineRequestSchema } from "@/lib/schema/api";
 import { workspaceStore } from "@/lib/workspaceStore";
 
@@ -18,11 +19,17 @@ import {
 } from "../helpers";
 
 const REFINED_HEADLINE = "Refined: leave the car at home";
-const refined = () => makePlanResponse({ plan: makePlan({ headline: REFINED_HEADLINE }) });
+const refined = (reply?: string): ReturnType<typeof makePlanResponse> =>
+  makePlanResponse({
+    plan: { ...makePlan(), headline: REFINED_HEADLINE },
+    ...(reply === undefined ? {} : { reply }),
+  });
 
 const Harness = (): ReactElement | null => {
   const { workspace, dispatch } = useWorkspace();
-  return workspace === null ? null : <RefinePanel workspace={workspace} dispatch={dispatch} />;
+  return workspace === null ? null : (
+    <RefinePanel workspace={workspace} summary={summarizeAir(workspace.air)} dispatch={dispatch} />
+  );
 };
 
 const box = (): HTMLElement => screen.getByRole("textbox", { name: /What changed/u });
@@ -49,8 +56,9 @@ describe("RefinePanel", () => {
       }
       await user.click(update());
 
-      expect(box()).toHaveAccessibleDescription("Write at least 3 characters.");
+      expect(box()).toHaveAccessibleDescription(/Write at least 3 characters\./u);
       expect(box()).toBeInvalid();
+      expect(box()).toHaveFocus();
       expect(fetchStub).not.toHaveBeenCalled();
     },
   );
@@ -88,10 +96,11 @@ describe("RefinePanel", () => {
     expect(currentHeadline()).toBe(makeWorkspace().plan.headline);
     expect(screen.getByText("Previous plan restored.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Undo last update" })).not.toBeInTheDocument();
+    expect(update()).toHaveFocus();
   });
 
   it("carries commitments over to items that remain after a refinement", async () => {
-    workspaceStore.dispatch({ type: "toggleCommitment", id: IDS.swapCooking });
+    workspaceStore.dispatch({ type: "toggleCommitment", id: IDS.swapHeating });
     stubFetch(() => jsonResponse(refined()));
     const user = userEvent.setup();
     render(<Harness />);
@@ -100,7 +109,7 @@ describe("RefinePanel", () => {
     await user.click(update());
     await screen.findByText(/Plan updated/u);
 
-    expect(workspaceStore.getSnapshot().workspace?.commitments).toEqual([IDS.swapCooking]);
+    expect(workspaceStore.getSnapshot().workspace?.commitments).toEqual([IDS.swapHeating]);
   });
 
   it("shows the server's field message on the instruction and keeps the text", async () => {
@@ -133,6 +142,27 @@ describe("RefinePanel", () => {
     await user.click(update());
 
     expect(await screen.findByText("The plan service is busy.")).toBeVisible();
+    expect(box()).toHaveFocus();
+  });
+
+  it("shows the model's direct answer when the reply carries one", async () => {
+    stubFetch(() => jsonResponse(refined("Wear an N95 mask and keep the walk short.")));
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(box(), "How do I protect myself?");
+    await user.click(update());
+
+    expect(await screen.findByText("Wear an N95 mask and keep the walk short.")).toBeVisible();
+  });
+
+  it("counts characters against the limit", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(box(), "Hello");
+
+    expect(box()).toHaveAccessibleDescription("5 of 320 characters");
   });
 
   it("reports a network failure", async () => {
@@ -201,6 +231,7 @@ describe("RefinePanel", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
     expect(screen.getByText("Update cancelled. Your plan is unchanged.")).toBeVisible();
+    expect(update()).toHaveFocus();
     expect(currentHeadline()).toBe(makeWorkspace().plan.headline);
     expect(box()).toHaveValue("No car on Tuesdays");
   });

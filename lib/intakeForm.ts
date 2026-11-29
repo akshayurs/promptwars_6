@@ -1,15 +1,8 @@
-import type {
-  COMMUTE_MODES,
-  COOKING_FUELS,
-  EXERCISE_TIMES,
-  HEATING_SOURCES,
-  HOME_TYPES,
-} from "@/lib/constants";
+import type { COOKING_FUELS, EXERCISE_TIMES, HEATING_SOURCES, HOME_TYPES } from "@/lib/constants";
 import type { FieldIssues } from "@/lib/client";
+import type { CommuteMode } from "@/lib/labels";
 import type { Place } from "@/lib/schema/air";
 import { IntakeSchema, type Intake } from "@/lib/schema/intake";
-
-type CommuteMode = (typeof COMMUTE_MODES)[number];
 
 /** Raw form state: numbers stay as typed text until validation. */
 export type IntakeFormValues = {
@@ -30,6 +23,7 @@ export type IntakeFormValues = {
   commuteDays: string;
   schoolRunMode: CommuteMode;
   schoolRunKm: string;
+  schoolRunDays: string;
   exerciseTime: (typeof EXERCISE_TIMES)[number];
   notes: string;
 };
@@ -52,9 +46,40 @@ export const INITIAL_VALUES: IntakeFormValues = {
   commuteDays: "0",
   schoolRunMode: "none",
   schoolRunKm: "0",
+  schoolRunDays: "0",
   exerciseTime: "none",
   notes: "",
 };
+
+/** Form values for a saved intake, so a new plan starts from the household's last answers. */
+export const valuesFromIntake = ({
+  place,
+  household,
+  home,
+  travel,
+  notes,
+}: Intake): IntakeFormValues => ({
+  place,
+  adults: String(household.adults),
+  children: String(household.children),
+  olderAdults: String(household.olderAdults),
+  pregnant: String(household.pregnant),
+  respiratory: String(household.respiratory),
+  pets: household.pets,
+  homeType: home.type,
+  rooms: String(home.rooms),
+  purifiers: String(home.purifiers),
+  heating: home.heating,
+  cookingFuel: home.cookingFuel,
+  commuteMode: travel.commuteMode,
+  commuteKm: String(travel.commuteKm),
+  commuteDays: String(travel.commuteDays),
+  schoolRunMode: travel.schoolRunMode,
+  schoolRunKm: String(travel.schoolRunKm),
+  schoolRunDays: String(travel.schoolRunDays),
+  exerciseTime: travel.exerciseTime,
+  notes,
+});
 
 /** Field paths as Zod reports them, mapped to the id of the control that edits them. */
 export const fieldId = (path: string): string => `intake-${path.replaceAll(".", "-")}`;
@@ -84,6 +109,7 @@ const toCandidate = (values: IntakeFormValues, place: Place): unknown => ({
     commuteDays: values.commuteMode === "none" ? 0 : toNumber(values.commuteDays),
     schoolRunMode: values.schoolRunMode,
     schoolRunKm: values.schoolRunMode === "none" ? 0 : toNumber(values.schoolRunKm),
+    schoolRunDays: values.schoolRunMode === "none" ? 0 : toNumber(values.schoolRunDays),
     exerciseTime: values.exerciseTime,
   },
   notes: values.notes,
@@ -108,7 +134,7 @@ export const validateIntake = (values: IntakeFormValues): IntakeValidation => {
   return { ok: false, errors };
 };
 
-type EditableKey = Exclude<keyof IntakeFormValues, "place">;
+export type EditableKey = Exclude<keyof IntakeFormValues, "place">;
 
 /** Where each form value lands in the intake, so server and client errors find their field. */
 export const FIELD_PATHS: Record<EditableKey, string> = {
@@ -128,6 +154,7 @@ export const FIELD_PATHS: Record<EditableKey, string> = {
   commuteDays: "travel.commuteDays",
   schoolRunMode: "travel.schoolRunMode",
   schoolRunKm: "travel.schoolRunKm",
+  schoolRunDays: "travel.schoolRunDays",
   exerciseTime: "travel.exerciseTime",
   notes: "notes",
 };

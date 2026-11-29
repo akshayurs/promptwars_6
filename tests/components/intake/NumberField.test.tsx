@@ -4,30 +4,30 @@ import userEvent from "@testing-library/user-event";
 import { NumberField } from "@/components/intake/NumberField";
 
 describe("NumberField", () => {
-  it("uses a numeric keyboard and whole-number steps by default", () => {
-    render(<NumberField id="n" label="Count" max={9} value="3" onChange={vi.fn()} />);
+  it("is a text input with a numeric keypad, so wheel and spinner cannot change it", () => {
+    render(<NumberField id="n" label="Count" value="3" onChange={vi.fn()} />);
 
-    const field = screen.getByRole("spinbutton", { name: "Count" });
+    const field = screen.getByRole("textbox", { name: "Count" });
+    expect(field).toHaveAttribute("type", "text");
     expect(field).toHaveAttribute("inputmode", "numeric");
-    expect(field).toHaveAttribute("step", "1");
-    expect(field).toHaveAttribute("min", "0");
-    expect(field).toHaveAttribute("max", "9");
+    expect(field).toHaveAttribute("pattern", "[0-9]*");
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   });
 
-  it("allows decimals with a decimal keyboard when asked", () => {
-    render(<NumberField id="n" label="Distance" max={9} value="3" onChange={vi.fn()} decimals />);
+  it("allows decimals with a decimal keypad when asked", () => {
+    render(<NumberField id="n" label="Distance" value="3" onChange={vi.fn()} decimals />);
 
-    const field = screen.getByRole("spinbutton", { name: "Distance" });
+    const field = screen.getByRole("textbox", { name: "Distance" });
     expect(field).toHaveAttribute("inputmode", "decimal");
-    expect(field).toHaveAttribute("step", "any");
+    expect(field).toHaveAttribute("pattern", "[0-9]*[.]?[0-9]*");
   });
 
   it("passes the typed text up", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
-    render(<NumberField id="n" label="Count" max={9} value="" onChange={onChange} />);
+    render(<NumberField id="n" label="Count" value="" onChange={onChange} />);
 
-    await user.type(screen.getByRole("spinbutton", { name: "Count" }), "4");
+    await user.type(screen.getByRole("textbox", { name: "Count" }), "4");
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith("4");
   });

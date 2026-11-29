@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import type { ReactElement, RefObject } from "react";
+import type { ReactElement } from "react";
+
+import { NavigationMemory, useHeadingFocus } from "@/components/useHeadingFocus";
 
 const entry = (url: string): PerformanceEntry => ({
   name: url,
@@ -9,15 +11,8 @@ const entry = (url: string): PerformanceEntry => ({
   toJSON: () => ({}),
 });
 
-type UseHeadingFocus = () => RefObject<HTMLHeadingElement | null>;
-
-const loadHook = async (): Promise<{ useHeadingFocus: UseHeadingFocus }> => {
-  vi.resetModules();
-  return import("@/components/useHeadingFocus");
-};
-
-const Page = ({ useHook }: { useHook: UseHeadingFocus }): ReactElement => {
-  const ref = useHook();
+const Page = (): ReactElement => {
+  const ref = useHeadingFocus();
   return (
     <>
       <a href="#main">Skip to content</a>
@@ -28,50 +23,72 @@ const Page = ({ useHook }: { useHook: UseHeadingFocus }): ReactElement => {
   );
 };
 
+const heading = (): HTMLElement => screen.getByRole("heading", { name: "Page heading" });
+
+const landedOn = (path: string): void => {
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([entry(`http://localhost${path}`)]);
+};
+
 afterEach(() => {
   window.history.pushState({}, "", "/");
 });
 
 describe("useHeadingFocus", () => {
-  it("leaves focus alone on the page the browser loaded directly", async () => {
+  it("leaves focus alone on the page the browser loaded directly", () => {
     window.history.pushState({}, "", "/plan");
-    vi.spyOn(performance, "getEntriesByType").mockReturnValue([entry("http://localhost/plan")]);
-    const { useHeadingFocus } = await loadHook();
+    landedOn("/plan");
 
-    render(<Page useHook={useHeadingFocus} />);
+    render(<Page />);
 
-    expect(screen.getByRole("heading", { name: "Page heading" })).not.toHaveFocus();
+    expect(heading()).not.toHaveFocus();
   });
 
-  it("focuses the heading after a client-side route change", async () => {
+  it("focuses the heading after a client-side route change", () => {
     window.history.pushState({}, "", "/plan/summary");
-    vi.spyOn(performance, "getEntriesByType").mockReturnValue([entry("http://localhost/plan")]);
-    const { useHeadingFocus } = await loadHook();
+    landedOn("/plan");
 
-    render(<Page useHook={useHeadingFocus} />);
+    render(<Page />);
 
-    expect(screen.getByRole("heading", { name: "Page heading" })).toHaveFocus();
+    expect(heading()).toHaveFocus();
   });
 
-  it("focuses the heading when the browser reports no navigation entry", async () => {
+  it("focuses the heading when the browser reports no navigation entry", () => {
     vi.spyOn(performance, "getEntriesByType").mockReturnValue([]);
-    const { useHeadingFocus } = await loadHook();
 
-    render(<Page useHook={useHeadingFocus} />);
+    render(<Page />);
 
-    expect(screen.getByRole("heading", { name: "Page heading" })).toHaveFocus();
+    expect(heading()).toHaveFocus();
   });
 
-  it("keeps focusing once the visitor has navigated inside the app", async () => {
-    vi.spyOn(performance, "getEntriesByType").mockReturnValue([entry("http://localhost/plan")]);
-    const { useHeadingFocus } = await loadHook();
+  it("keeps focusing on the landing route once the visitor has moved inside the app", () => {
+    landedOn("/plan");
     window.history.pushState({}, "", "/plan/summary");
-    const first = render(<Page useHook={useHeadingFocus} />);
-    first.unmount();
+    const { rerender } = render(
+      <NavigationMemory>
+        <Page key="summary" />
+      </NavigationMemory>,
+    );
 
     window.history.pushState({}, "", "/plan");
-    render(<Page useHook={useHeadingFocus} />);
+    rerender(
+      <NavigationMemory>
+        <Page key="plan" />
+      </NavigationMemory>,
+    );
 
-    expect(screen.getByRole("heading", { name: "Page heading" })).toHaveFocus();
+    expect(heading()).toHaveFocus();
+  });
+
+  it("does not remember navigation across separate page loads", () => {
+    landedOn("/plan");
+    window.history.pushState({}, "", "/plan");
+
+    render(
+      <NavigationMemory>
+        <Page />
+      </NavigationMemory>,
+    );
+
+    expect(heading()).not.toHaveFocus();
   });
 });

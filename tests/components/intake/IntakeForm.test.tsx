@@ -1,12 +1,19 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { IntakeForm } from "@/components/intake/IntakeForm";
 import { PlanRequestSchema } from "@/lib/schema/api";
 import { workspaceStore } from "@/lib/workspaceStore";
 
-import { makePlanResponse } from "../fixtures";
-import { hangUntilAborted, jsonResponse, requestBody, resetWorkspace, stubFetch } from "../helpers";
+import { makePlanResponse, makeWorkspace } from "../fixtures";
+import {
+  hangUntilAborted,
+  jsonResponse,
+  requestBody,
+  resetWorkspace,
+  seedWorkspace,
+  stubFetch,
+} from "../helpers";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
@@ -23,7 +30,7 @@ const submitButton = (): HTMLElement =>
 const summary = (): HTMLElement => screen.getByRole("alert");
 
 const setNumber = async (user: User, label: string, value: string): Promise<void> => {
-  const field = screen.getByRole("spinbutton", { name: label });
+  const field = screen.getByRole("textbox", { name: label });
   await user.clear(field);
   await user.type(field, value);
 };
@@ -49,7 +56,7 @@ describe("IntakeForm validation", () => {
 
     expect(summary()).toHaveFocus();
     const link = screen.getByRole("link", {
-      name: "Choose your town or use your current location",
+      name: "Town or city: Choose your town or use your current location",
     });
     expect(link).toHaveAttribute("href", "#intake-place");
     expect(fetchStub).not.toHaveBeenCalled();
@@ -66,9 +73,9 @@ describe("IntakeForm validation", () => {
 
     expect(summary()).toHaveFocus();
     expect(
-      screen.getByRole("link", { name: "Add at least one person to your household" }),
+      screen.getByRole("link", { name: "Adults: Add at least one person to your household" }),
     ).toHaveAttribute("href", "#intake-household-adults");
-    expect(screen.getByRole("spinbutton", { name: "Adults" })).toBeInvalid();
+    expect(screen.getByRole("textbox", { name: "Adults" })).toBeInvalid();
   });
 
   it("rejects a non-numeric count shown as an empty field", async () => {
@@ -77,13 +84,12 @@ describe("IntakeForm validation", () => {
     render(<IntakeForm />);
 
     await choosePlace(user);
-    await user.clear(screen.getByRole("spinbutton", { name: "Air purifiers you own" }));
+    await user.clear(screen.getByRole("textbox", { name: "Air purifiers you own" }));
     await user.click(submitButton());
 
-    expect(screen.getByRole("link", { name: "Enter a number" })).toHaveAttribute(
-      "href",
-      "#intake-home-purifiers",
-    );
+    expect(
+      screen.getByRole("link", { name: "Air purifiers you own: Enter a number" }),
+    ).toHaveAttribute("href", "#intake-home-purifiers");
   });
 
   it("reveals distance and days fields only once a commute mode is chosen, and requires them", async () => {
@@ -91,27 +97,27 @@ describe("IntakeForm validation", () => {
     const user = userEvent.setup();
     render(<IntakeForm />);
 
-    expect(screen.queryByRole("spinbutton", { name: "One way (km)" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("spinbutton", { name: "Days a week" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "One way (km)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Days a week" })).not.toBeInTheDocument();
 
     await choosePlace(user);
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Work or college commute" }),
       "Petrol car",
     );
-    expect(screen.getByRole("spinbutton", { name: "One way (km)" })).toBeVisible();
-    expect(screen.getByRole("spinbutton", { name: "Days a week" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "One way (km)" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Days a week" })).toBeVisible();
 
     await user.click(submitButton());
 
-    expect(screen.getByRole("link", { name: "Enter the one-way distance" })).toHaveAttribute(
-      "href",
-      "#intake-travel-commuteKm",
-    );
-    expect(screen.getByRole("link", { name: "Enter how many days a week" })).toHaveAttribute(
-      "href",
-      "#intake-travel-commuteDays",
-    );
+    expect(
+      screen.getByRole("link", { name: "One way (km): Enter your commute distance, one way" }),
+    ).toHaveAttribute("href", "#intake-travel-commuteKm");
+    expect(
+      screen.getByRole("link", {
+        name: "Days a week: Enter how many days a week you commute",
+      }),
+    ).toHaveAttribute("href", "#intake-travel-commuteDays");
   });
 
   it("hides the commute fields again when the mode returns to none", async () => {
@@ -122,7 +128,7 @@ describe("IntakeForm validation", () => {
     await user.selectOptions(select, "Bus");
     await user.selectOptions(select, "No regular trip");
 
-    expect(screen.queryByRole("spinbutton", { name: "One way (km)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "One way (km)" })).not.toBeInTheDocument();
   });
 
   it("requires a school run distance once a school run mode is chosen", async () => {
@@ -134,10 +140,16 @@ describe("IntakeForm validation", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "School run" }), "Walking");
     await user.click(submitButton());
 
-    expect(screen.getByRole("link", { name: "Enter the one-way distance" })).toHaveAttribute(
-      "href",
-      "#intake-travel-schoolRunKm",
-    );
+    expect(
+      screen.getByRole("link", {
+        name: "School run, one way (km): Enter the school-run distance, one way",
+      }),
+    ).toHaveAttribute("href", "#intake-travel-schoolRunKm");
+    expect(
+      screen.getByRole("link", {
+        name: "School days a week: Enter how many days a week you do the school run",
+      }),
+    ).toHaveAttribute("href", "#intake-travel-schoolRunDays");
   });
 });
 
@@ -175,6 +187,7 @@ describe("IntakeForm submission", () => {
     await setNumber(user, "Days a week", "3");
     await user.selectOptions(screen.getByRole("combobox", { name: "School run" }), "Walking");
     await setNumber(user, "School run, one way (km)", "1");
+    await setNumber(user, "School days a week", "5");
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Usual outdoor exercise" }),
       "Evening (after 5)",
@@ -207,6 +220,7 @@ describe("IntakeForm submission", () => {
         commuteDays: 3,
         schoolRunMode: "walk",
         schoolRunKm: 1,
+        schoolRunDays: 5,
         exerciseTime: "evening",
       },
       notes: "Near a building site",
@@ -234,6 +248,21 @@ describe("IntakeForm submission", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
   });
 
+  it("ignores a second submit while the plan is being written", async () => {
+    const fetchSpy = stubFetch((url, init) =>
+      url === "/api/places" ? jsonResponse({ places: [DELHI] }) : hangUntilAborted(init),
+    );
+    const user = userEvent.setup();
+    render(<IntakeForm />);
+
+    await choosePlace(user);
+    await user.click(submitButton());
+    await screen.findByRole("button", { name: "Writing your plan…" });
+    fireEvent.submit(screen.getByRole("button", { name: "Writing your plan…" }).closest("form")!);
+
+    expect(fetchSpy.mock.calls.filter(([url]) => url === "/api/plan")).toHaveLength(1);
+  });
+
   it("maps server issues on intake paths to their fields", async () => {
     stubFetch((url) =>
       url === "/api/places"
@@ -244,6 +273,7 @@ describe("IntakeForm submission", () => {
               issues: [
                 { path: "intake.household.adults", message: "Server says too many adults" },
                 { path: "intake.notes", message: "Server dislikes the notes" },
+                { path: "elsewhere", message: "Server has a general concern" },
               ],
             },
             400,
@@ -259,11 +289,11 @@ describe("IntakeForm submission", () => {
       await screen.findByRole("heading", { name: "Some fields need attention." }),
     ).toBeVisible();
     expect(summary()).toHaveFocus();
-    expect(screen.getByRole("link", { name: "Server says too many adults" })).toHaveAttribute(
-      "href",
-      "#intake-household-adults",
-    );
-    expect(screen.getByRole("spinbutton", { name: "Adults" })).toHaveAccessibleDescription(
+    expect(screen.getByRole("link", { name: "Server has a general concern" })).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Adults: Server says too many adults" }),
+    ).toHaveAttribute("href", "#intake-household-adults");
+    expect(screen.getByRole("textbox", { name: "Adults" })).toHaveAccessibleDescription(
       "Server says too many adults",
     );
     expect(screen.getByRole("textbox", { name: /Concerns or constraints/u })).toBeInvalid();
@@ -340,8 +370,75 @@ describe("IntakeForm submission", () => {
 
     expect(screen.getByText("Plan request cancelled.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
-    expect(submitButton()).toBeVisible();
+    expect(submitButton()).toHaveFocus();
     expect(push).not.toHaveBeenCalled();
     expect(workspaceStore.getSnapshot().workspace).toBeNull();
+  });
+
+  it("sends one request when submit is pressed again while the plan is being written", async () => {
+    const fetchStub = stubFetch((url, init) =>
+      url === "/api/places" ? jsonResponse({ places: [DELHI] }) : hangUntilAborted(init),
+    );
+    const user = userEvent.setup();
+    render(<IntakeForm />);
+
+    await choosePlace(user);
+    await user.click(submitButton());
+    await user.click(await screen.findByRole("button", { name: "Writing your plan…" }));
+    await user.type(screen.getByRole("textbox", { name: "Adults" }), "{Enter}");
+
+    const planCalls = fetchStub.mock.calls.filter(([url]) => url === "/api/plan");
+    expect(planCalls).toHaveLength(1);
+  });
+});
+
+describe("IntakeForm layout and disclosure", () => {
+  it("gives every section a heading for screen-reader navigation", () => {
+    render(<IntakeForm />);
+
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual([
+      "1. Where you live",
+      "2. Who lives with you",
+      "3. Your home",
+      "4. Trips and outdoor time",
+      "5. Anything else",
+    ]);
+  });
+
+  it("marks the place as required and says how long a search must be", () => {
+    render(<IntakeForm />);
+
+    const place = screen.getByRole("textbox", { name: "Town or city" });
+    expect(place).toBeRequired();
+    expect(place).toHaveAccessibleDescription(/Required\. Type at least 2 letters/u);
+  });
+
+  it("says the household details go to Gemini and counts note characters", async () => {
+    const user = userEvent.setup();
+    render(<IntakeForm />);
+
+    expect(
+      screen.getByText(/sends your household details and notes.*to Google Gemini/u),
+    ).toBeVisible();
+    const notes = screen.getByRole("textbox", { name: /Concerns or constraints/u });
+    expect(notes).toHaveAccessibleDescription(/Leave out names and medical details/u);
+    await user.type(notes, "Busy road");
+    expect(notes).toHaveAccessibleDescription(/9 of 500 characters/u);
+  });
+
+  it("starts from the saved household so a new plan only needs what changed", () => {
+    seedWorkspace(makeWorkspace());
+    render(<IntakeForm />);
+
+    expect(screen.getByText(/Selected:/u)).toHaveTextContent(makeWorkspace().intake.place.label);
+    expect(screen.getByRole("textbox", { name: "Adults" })).toHaveValue("2");
+    expect(screen.getByRole("combobox", { name: "Work or college commute" })).toHaveValue(
+      "car-petrol",
+    );
+    expect(screen.getByRole("textbox", { name: "School days a week" })).toHaveValue("5");
+    expect(screen.getByRole("textbox", { name: /Concerns or constraints/u })).toHaveValue(
+      "My son has asthma.",
+    );
   });
 });

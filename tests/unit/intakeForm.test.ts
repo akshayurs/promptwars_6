@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { fieldId, INITIAL_VALUES, validateIntake, type IntakeFormValues } from "@/lib/intakeForm";
+import {
+  fieldId,
+  INITIAL_VALUES,
+  validateIntake,
+  valuesFromIntake,
+  type IntakeFormValues,
+} from "@/lib/intakeForm";
 
-import { PLACE } from "../fixtures";
+import { makeIntake, PLACE } from "../fixtures";
 
 const values = (overrides: Partial<IntakeFormValues> = {}): IntakeFormValues => ({
   ...INITIAL_VALUES,
@@ -37,6 +43,7 @@ describe("validateIntake", () => {
         commuteDays: "3",
         schoolRunMode: "walk",
         schoolRunKm: "1.5",
+        schoolRunDays: "5",
       }),
     );
     expect(result).toEqual({
@@ -44,7 +51,7 @@ describe("validateIntake", () => {
       errors: {
         "household.adults": "Enter a number",
         "home.rooms": "Enter 1 or more",
-        "travel.commuteKm": "Enter the one-way distance",
+        "travel.commuteKm": "Enter your commute distance, one way",
       },
     });
   });
@@ -52,5 +59,14 @@ describe("validateIntake", () => {
   it("maps paths to control ids", () => {
     expect(fieldId("household.adults")).toBe("intake-household-adults");
     expect(fieldId("place")).toBe("intake-place");
+  });
+});
+
+describe("valuesFromIntake", () => {
+  it("fills the form from a saved intake so it validates back to the same intake", () => {
+    const intake = makeIntake();
+    const values = valuesFromIntake(intake);
+    expect(values).toMatchObject({ adults: "2", schoolRunDays: "5", commuteMode: "car-petrol" });
+    expect(validateIntake(values)).toEqual({ ok: true, intake });
   });
 });

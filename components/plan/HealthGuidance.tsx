@@ -19,14 +19,14 @@ export const HealthGuidance = ({ notes }: { notes: readonly HealthNote[] }): Rea
           <li key={note.id} className="flex flex-col gap-2 rounded-xl border border-line p-4">
             <h3 className="font-semibold">{GROUP_LABELS[note.group]}</h3>
             <ul className="list-disc pl-5 text-sm">
-              {note.advice.map((line) => (
-                <li key={line}>{line}</li>
+              {note.advice.map((line, index) => (
+                <li key={`${String(index)}-${line}`}>{line}</li>
               ))}
             </ul>
             <h4 className="text-sm font-semibold text-danger">Watch for</h4>
             <ul className="list-disc pl-5 text-sm">
-              {note.warningSigns.map((line) => (
-                <li key={line}>{line}</li>
+              {note.warningSigns.map((line, index) => (
+                <li key={`${String(index)}-${line}`}>{line}</li>
               ))}
             </ul>
           </li>

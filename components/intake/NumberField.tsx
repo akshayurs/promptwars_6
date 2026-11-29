@@ -6,28 +6,29 @@ type NumberFieldProps = {
   id: string;
   label: string;
   value: string;
-  max: number;
   onChange: (value: string) => void;
   error?: string;
   hint?: string;
   decimals?: boolean;
 };
 
-/** Numeric text input: numeric keyboard on phones, no spinner-driven accidental edits. */
+/**
+ * Numeric entry as a text input: phones show the number pad, but there is no spinner or scroll-wheel
+ * editing; the schema still checks the value is a number in range.
+ */
 export const NumberField = ({
   value,
-  max,
   onChange,
   decimals = false,
   ...field
 }: NumberFieldProps): ReactElement => (
   <TextField
     {...field}
-    type="number"
+    type="text"
     inputMode={decimals ? "decimal" : "numeric"}
-    min={0}
-    max={max}
-    step={decimals ? "any" : 1}
+    pattern={decimals ? "[0-9]*[.]?[0-9]*" : "[0-9]*"}
+    autoComplete="off"
+    spellCheck={false}
     value={value}
     onChange={(event) => {
       onChange(event.target.value);

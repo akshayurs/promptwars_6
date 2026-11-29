@@ -15,7 +15,10 @@ const PENDING_TEXTS = {
 
 export type AirRefresh = { pending: PendingRequest; message: string; refresh: () => void };
 
-/** Re-reads live air for the saved place; the plan text stays, exposure notes recalculate. */
+/**
+ * Re-reads live air for the saved place; exposure notes recalculate, and the plan text stays (the
+ * page then says the plan was written for older air).
+ */
 export const useAirRefresh = (
   workspace: StoredWorkspace,
   dispatch: (action: WorkspaceAction) => void,

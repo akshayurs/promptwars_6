@@ -3,60 +3,70 @@ import userEvent from "@testing-library/user-event";
 
 import { SwapsImpact } from "@/components/plan/SwapsImpact";
 
-import { IDS, makePlan, makeBareSwap, makeSwap } from "../fixtures";
+import { IDS, makeBareSwap, makePlan, makeSwap, makeTransportSwap } from "../fixtures";
 
 const noop = (): void => undefined;
 
 describe("SwapsImpact", () => {
   it("labels a transport swap as calculated with weekly and yearly kg", () => {
-    render(<SwapsImpact swaps={[makePlan().swaps[0]!]} committed={new Set()} onToggle={noop} />);
+    render(<SwapsImpact swaps={[makeTransportSwap()]} committed={new Set()} onToggle={noop} />);
 
     expect(screen.getByText("Calculated")).toBeVisible();
-    expect(screen.getByText("Saves 8.1 kg CO₂e a week (421 kg a year)")).toBeVisible();
+    expect(screen.getByText("9.7 kg CO₂e a week avoided (504 kg a year)")).toBeVisible();
     expect(
-      screen.getByText(/60 km a week: Petrol car 0\.164 → Metro or tram 0\.029/u),
+      screen.getByText(/72 km a week: Petrol car 0\.164 → Metro or tram 0\.029/u),
     ).toBeVisible();
+  });
+
+  it("says when a swap also takes local exhaust off the street", () => {
+    render(<SwapsImpact swaps={[makeTransportSwap()]} committed={new Set()} onToggle={noop} />);
+
+    expect(screen.getByText(/Also takes your exhaust \(particles and NO₂\)/u)).toBeVisible();
+  });
+
+  it("does not claim cleaner streets when the new mode still has exhaust", () => {
+    const bus = makeTransportSwap({
+      transport: { fromMode: "car-petrol", toMode: "bus", kmPerWeek: 72 },
+    });
+    render(<SwapsImpact swaps={[bus]} committed={new Set()} onToggle={noop} />);
+
+    expect(screen.queryByText(/Also takes your exhaust/u)).not.toBeInTheDocument();
   });
 
   it("labels a non-transport swap as an AI estimate with its basis", () => {
     render(<SwapsImpact swaps={[makeSwap()]} committed={new Set()} onToggle={noop} />);
 
     expect(screen.getByText("AI estimate")).toBeVisible();
-    expect(screen.getByText("Saves 2.5 kg CO₂e a week (130 kg a year)")).toBeVisible();
-    expect(screen.getByText("Four meals a week on induction")).toBeVisible();
+    expect(screen.getByText("9 kg CO₂e a week avoided (468 kg a year)")).toBeVisible();
+    expect(screen.getByText("2 kg coal a night replaced by grid power.")).toBeVisible();
   });
 
   it("shows no impact line when the swap has no estimate", () => {
-    const bare = makeBareSwap();
-    render(<SwapsImpact swaps={[bare]} committed={new Set()} onToggle={noop} />);
+    render(<SwapsImpact swaps={[makeBareSwap()]} committed={new Set()} onToggle={noop} />);
 
     expect(screen.queryByText("Calculated")).not.toBeInTheDocument();
     expect(screen.queryByText("AI estimate")).not.toBeInTheDocument();
   });
 
   it("reports a negative saving as an increase instead of hiding it", () => {
-    const worse = makeSwap({
-      id: IDS.swapTransport,
-      category: "transport",
+    const worse = makeTransportSwap({
       current: "Metro",
       alternative: "Petrol car",
-      estimatedKgCo2ePerWeek: undefined,
-      estimateBasis: undefined,
       transport: { fromMode: "metro", toMode: "car-petrol", kmPerWeek: 100 },
     });
     render(<SwapsImpact swaps={[worse]} committed={new Set()} onToggle={noop} />);
 
-    expect(screen.getByText("Adds 13.5 kg CO₂e a week")).toBeVisible();
+    expect(screen.getByText("13.5 kg CO₂e a week added (702 kg a year)")).toBeVisible();
   });
 
   it("gives every commit checkbox a unique accessible name", () => {
     render(<SwapsImpact swaps={makePlan().swaps} committed={new Set()} onToggle={noop} />);
 
     expect(
-      screen.getByRole("checkbox", { name: "I'll make this swap: Metro commute" }),
+      screen.getByRole("checkbox", { name: "I'll make this swap: Metro three days a week" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("checkbox", { name: "I'll make this swap: Induction hob" }),
+      screen.getByRole("checkbox", { name: "I'll make this swap: Electric oil heater" }),
     ).toBeVisible();
   });
 
@@ -66,13 +76,13 @@ describe("SwapsImpact", () => {
     render(
       <SwapsImpact
         swaps={makePlan().swaps}
-        committed={new Set([IDS.swapCooking])}
+        committed={new Set([IDS.swapHeating])}
         onToggle={onToggle}
       />,
     );
 
-    expect(screen.getByRole("checkbox", { name: /Induction hob/u })).toBeChecked();
-    await user.click(screen.getByRole("checkbox", { name: /Metro commute/u }));
+    expect(screen.getByRole("checkbox", { name: /Electric oil heater/u })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: /Metro three days a week/u }));
 
     expect(onToggle).toHaveBeenCalledExactlyOnceWith(IDS.swapTransport);
   });

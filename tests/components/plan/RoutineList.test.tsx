@@ -1,79 +1,118 @@
 import { render, screen, within } from "@testing-library/react";
 
 import { RoutineList } from "@/components/plan/RoutineList";
+import type { ExerciseTime } from "@/lib/routine";
+import type { HourlyAir } from "@/lib/schema/air";
+import type { RoutineItem } from "@/lib/schema/plan";
 
-import { IDS, makeHourly, makePlan, makeRoutineItem } from "../fixtures";
+import { makeAir, makeHourly, makePlan, makeRoutineItem } from "../fixtures";
 
-const MIDNIGHT = "2029-06-01T00:00";
+const NOW = makeAir().current.time;
+
+type ListOptions = { hourly?: HourlyAir[]; exerciseTime?: ExerciseTime };
+
+const renderList = (
+  routine: readonly RoutineItem[],
+  { hourly = makeHourly(), exerciseTime = "early-morning" }: ListOptions = {},
+): void => {
+  render(
+    <RoutineList routine={routine} hourly={hourly} localNow={NOW} exerciseTime={exerciseTime} />,
+  );
+};
+
+const note = (): HTMLElement => screen.getByText(/Forecast PM2\.5 then/u);
 
 describe("RoutineList", () => {
   it("starts at the current local hour and marks earlier times as tomorrow", () => {
-    render(
-      <RoutineList
-        routine={makePlan().routine}
-        hourly={makeHourly()}
-        localNow="2029-06-01T12:30"
-      />,
-    );
+    renderList(makePlan().routine);
 
     const items = screen.getAllByRole("listitem");
     expect(items.map((item) => item.querySelector("time")?.textContent)).toEqual([
-      "14:00",
       "20:00",
       "07:00",
       "08:30",
+      "13:00",
     ]);
     expect(within(items[0]!).queryByText(/Tomorrow/u)).not.toBeInTheDocument();
-    expect(within(items[2]!).getByText(/Tomorrow/u)).toBeVisible();
+    expect(within(items[1]!).getByText(/Tomorrow/u)).toBeVisible();
   });
 
-  it("shows each block with its time, duration, action and reason", () => {
-    render(<RoutineList routine={makePlan().routine} hourly={makeHourly()} localNow={MIDNIGHT} />);
+  it("puts each block's time in its heading, with duration, setting, action and reason", () => {
+    renderList(makePlan().routine);
 
-    const items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(4);
-    expect(within(items[0]!).getByText("07:00")).toBeVisible();
-    expect(within(items[0]!).getByText("20 min")).toBeVisible();
-    expect(within(items[0]!).getByText("Indoors")).toBeVisible();
-    expect(within(items[0]!).getByText("Keep windows shut and run the purifier.")).toBeVisible();
-    expect(within(items[0]!).getByText("Morning PM2.5 is high.")).toBeVisible();
+    const heading = screen.getByRole("heading", { level: 3, name: "20:00 Seal the bedroom" });
+    const item = heading.closest("li")!;
+    expect(within(item).getByText(/30 min/u)).toBeVisible();
+    expect(within(item).getByText("Indoors")).toBeVisible();
+    expect(within(item).getByText("Close windows and run the purifier.")).toBeVisible();
+    expect(within(item).getByText("The evening peak is the smokiest time.")).toBeVisible();
   });
 
-  it("says how much cleaner an outdoor hour is than the day's peak", () => {
-    render(<RoutineList routine={[makeRoutineItem()]} hourly={makeHourly()} localNow={MIDNIGHT} />);
+  it("compares an outdoor hour with the household's usual outing", () => {
+    renderList([makeRoutineItem()]);
 
-    expect(
-      screen.getByText(/Forecast PM2\.5 then: 20 µg\/m³ — 90% less than the day's peak of 200/u),
-    ).toBeVisible();
+    expect(note()).toHaveTextContent(
+      "Forecast PM2.5 then: 70 µg/m³, 60% less than your usual early-morning outing (175 µg/m³).",
+    );
     expect(screen.getByText("Outdoors")).toBeVisible();
   });
 
-  it("covers commute blocks too", () => {
-    const commute = makePlan().routine[1]!;
-    render(<RoutineList routine={[commute]} hourly={makeHourly()} localNow={MIDNIGHT} />);
+  it("compares with the day's smokiest hour when the household has no usual outing", () => {
+    renderList([makeRoutineItem()], { exerciseTime: "none" });
 
-    expect(screen.getByText("On the move")).toBeVisible();
-    expect(screen.getByText(/30% less than the day's peak/u)).toBeVisible();
+    expect(note()).toHaveTextContent("68% less than the day's smokiest hour (220 µg/m³)");
   });
 
-  it("warns when an outdoor block sits at the day's peak", () => {
-    const peakWalk = makeRoutineItem({ id: IDS.routineEvening, time: "20:00" });
-    render(<RoutineList routine={[peakWalk]} hourly={makeHourly()} localNow={MIDNIGHT} />);
+  it("covers commute blocks too", () => {
+    renderList([makePlan().routine[2]!]);
 
-    expect(screen.getByText(/close to the day's peak; keep it short or move it/u)).toBeVisible();
+    expect(screen.getByText("On the move")).toBeVisible();
+    expect(note()).toHaveTextContent("9% less than your usual early-morning outing");
+  });
+
+  it("warns when an outdoor block is dirtier than the usual outing", () => {
+    renderList([makeRoutineItem({ time: "20:00" })]);
+
+    expect(note()).toHaveTextContent(
+      "dirtier than your usual early-morning outing (175 µg/m³); keep it short or move it",
+    );
+  });
+
+  it("says when an outdoor block is about the same as the usual outing", () => {
+    renderList([makeRoutineItem({ time: "06:00" })]);
+
+    expect(note()).toHaveTextContent("about the same as your usual early-morning outing");
   });
 
   it("gives indoor items no exposure note", () => {
-    render(
-      <RoutineList routine={[makePlan().routine[0]!]} hourly={makeHourly()} localNow={MIDNIGHT} />,
-    );
+    renderList([makePlan().routine[0]!]);
 
     expect(screen.queryByText(/Forecast PM2\.5 then/u)).not.toBeInTheDocument();
   });
 
   it("gives outdoor items no exposure note when the forecast is empty", () => {
-    render(<RoutineList routine={[makeRoutineItem()]} hourly={[]} localNow={MIDNIGHT} />);
+    renderList([makeRoutineItem()], { hourly: [] });
 
     expect(screen.queryByText(/Forecast PM2\.5 then/u)).not.toBeInTheDocument();
+  });
+
+  it("renders model text as inert text, never as markup", () => {
+    const { container } = render(
+      <RoutineList
+        routine={[
+          makeRoutineItem({
+            title: '<img src="x" onerror="alert(1)">',
+            why: "<script>alert(1)</script>",
+          }),
+        ]}
+        hourly={makeHourly()}
+        localNow={NOW}
+        exerciseTime="none"
+      />,
+    );
+
+    expect(screen.getByText('<img src="x" onerror="alert(1)">', { exact: false })).toBeVisible();
+    expect(screen.getByText("<script>alert(1)</script>")).toBeVisible();
+    expect(container.querySelector("img, script")).toBeNull();
   });
 });

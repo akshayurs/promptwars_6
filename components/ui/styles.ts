@@ -1,4 +1,4 @@
-/** Shared class recipes so cards, badges and checkboxes look the same everywhere. */
+/** Shared class recipes so cards, headings, badges and links look the same everywhere. */
 const CARD = "rounded-2xl border border-line bg-surface-raised shadow-card";
 
 export const CARD_PADDED = `${CARD} p-5 sm:p-6`;

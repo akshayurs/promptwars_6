@@ -1,8 +1,10 @@
+import { act } from "@testing-library/react";
+
 import { STORAGE_KEY } from "@/lib/constants";
 import type { StoredWorkspace } from "@/lib/schema/workspace";
 import { workspaceStore } from "@/lib/workspaceStore";
 
-import { makeWorkspace } from "./fixtures";
+import { makeFreshWorkspace } from "./fixtures";
 
 /** A JSON `Response` as the API routes would return it. */
 export const jsonResponse = (body: unknown, status = 200): Response =>
@@ -12,7 +14,7 @@ export const jsonResponse = (body: unknown, status = 200): Response =>
   });
 
 /** Replaces whatever the browser store holds with the given workspace (default fixture). */
-export const seedWorkspace = (workspace: StoredWorkspace = makeWorkspace()): void => {
+export const seedWorkspace = (workspace: StoredWorkspace = makeFreshWorkspace()): void => {
   workspaceStore.dispatch({ type: "clear" });
   workspaceStore.dispatch({
     type: "start",
@@ -24,8 +26,11 @@ export const seedWorkspace = (workspace: StoredWorkspace = makeWorkspace()): voi
   });
 };
 
+/** Clears the store inside act, so a still-mounted component re-renders without act warnings. */
 export const resetWorkspace = (): void => {
-  workspaceStore.dispatch({ type: "clear" });
+  act(() => {
+    workspaceStore.dispatch({ type: "clear" });
+  });
 };
 
 export const savedWorkspaceJson = (): string | null => window.localStorage.getItem(STORAGE_KEY);
