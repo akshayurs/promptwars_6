@@ -13,11 +13,13 @@ Deliberate trade-offs, in ADR style: context, decision, consequences, and when t
   instance count and resets on cold start. The client key is the platform-set
   `x-vercel-forwarded-for` on Vercel, or `X-Forwarded-For` / `X-Real-IP` only when
   `TRUST_PROXY_HEADERS=true` (set it only behind a proxy that overwrites them). Requests with no
-  trusted address skip the per-client buckets rather than sharing one "anonymous" bucket that a
-  single caller could drain for everyone; the global caps below still bound them.
+  trusted address share one strict fallback bucket per route type (fail closed), and the server
+  logs a warning at startup when it cannot identify clients.
 - **Global caps.** Model routes also pass a process-wide gate: at most `API.maxConcurrentGenerations`
   (8) generations at once and `DAILY_MODEL_BUDGET` (default 2,000; `0` switches model routes off)
-  model requests per UTC day, answering 503 with `Retry-After` when exhausted (`lib/api/capacity.ts`).
+  model calls per UTC day, retries included, answering 503 with `Retry-After` when exhausted
+  (`lib/api/capacity.ts`). Each identified client also has a daily plan quota (429 when used up),
+  so one caller cannot spend the whole budget. Air-data routes have their own process-wide cap.
 - **Scaling path.** Implement `RateLimiter` against a shared store (Redis or Upstash) and inject it
   in `lib/api/deps.ts`; routes and tests do not change. Also set a spend cap on the Gemini key.
 
@@ -53,11 +55,6 @@ Deliberate trade-offs, in ADR style: context, decision, consequences, and when t
   violate the nonce CSP, so `lib/zod.ts` sets `jitless` in the browser only; it is covered by
   `tests/unit/zod.test.ts` and by a Playwright guard that fails on any CSP violation.
 
-## 4a. Timezone is fixed to UTC in tests
-
-Local-day logic takes an injected clock and zone, so tests run in UTC from one place
-(`vitest.config.mts`; `playwright.config.ts` for e2e) instead of per-script environment variables.
-
 ## 5. No CAPTCHA
 
 - **Decision.** No CAPTCHA or third-party bot challenge.
@@ -82,14 +79,15 @@ Local-day logic takes an injected clock and zone, so tests run in UTC from one p
   needs translated copy, locale-aware number formats and a language instruction plus `lang`
   attributes on generated text.
 
-## 8. No mutation testing yet
+## 8. Mutation testing runs nightly, not per pull request
 
-- **Decision.** Coverage is enforced at 100% with V8, but there is no Stryker run.
-- **Why.** Mutation runs over the whole `lib/` tree are slow relative to the project's size, and
-  assertions are reviewed through test-hygiene lint rules (`requireAssertions`, Vitest, Testing
-  Library and Playwright plugins). Dead production code is caught by `knip --production`.
-- **Revisit.** Add `@stryker-mutator/vitest-runner` on `lib/**` with a break threshold, run
-  nightly rather than per pull request.
+- **Decision.** Coverage is enforced at 100% with V8, and Stryker (`@stryker-mutator/vitest-runner`,
+  `stryker.config.json`, scoped to `lib/**`, break threshold 80) runs from a scheduled or manual
+  workflow (`.github/workflows/mutation.yml`), not in the pull-request gate.
+- **Why.** Coverage proves code ran, not that assertions would notice a change; mutation testing
+  does. It re-runs the unit suite once per mutant, which is too much repeated work for every pull
+  request. A single-file run on `lib/aqi.ts` verified that the runner works with Vitest 5.
+- **Revisit.** Move it into the PR gate for changed files if the nightly score stays high.
 
 ## 9. Install lifecycle scripts are skipped in CI, not via `.npmrc`
 
@@ -104,7 +102,10 @@ Local-day logic takes an injected clock and zone, so tests run in UTC from one p
 
 Chromium (desktop and mobile emulation) runs everywhere. Firefox is added automatically when `CI`
 is set, or locally with `E2E_ALL_BROWSERS=1` after `npx playwright install firefox`, so a plain
-`npm run test:e2e` does not require extra browser downloads. WebKit is not included.
+`npm run test:e2e` does not require extra browser downloads. WebKit (the engine behind Safari) is not
+included: its Linux build differs from Safari on the platforms that matter (iOS), geolocation and
+`Sec-Fetch-Site` behaviour need separate care, and the app uses no engine-specific features beyond
+those already exercised. Add a mobile WebKit project if Safari-only bugs appear.
 
 ## 11. Trusted Types are not enforced yet
 
@@ -113,6 +114,9 @@ is set, or locally with `E2E_ALL_BROWSERS=1` after `npx playwright install firef
   as React text nodes; no `dangerouslySetInnerHTML`), but Next's Turbopack chunk loader assigns
   raw script URLs and the framework documents no Trusted Types policy, so enforcing it risks
   breaking hydration in production. `tests/unit/proxy.test.ts` records the omission.
+- **Evidence.** A report-only `require-trusted-types-for 'script'` policy was trialled: the Next.js
+  runtime raised `trusted-types-sink` violations on every page load in the Playwright suite, which
+  would also flood `/api/csp-report` in production, so the trial was removed.
 - **Revisit** when Next ships a Trusted Types policy for its runtime.
 
 ## 12. Identical plan requests are not deduplicated
@@ -134,7 +138,9 @@ air, per normalised query for geocoding) give the cache benefit without CDN-visi
 
 Light and dark themes follow `prefers-color-scheme`, and `prefers-contrast: more` and forced colours
 are supported. A manual toggle would need persisted state before first paint (an inline script,
-which the nonce CSP would have to allow) for little gain over the operating-system setting.
+which the nonce CSP would have to allow) for little gain over the operating-system setting. The
+real reason is scope: the per-request nonce makes such a script possible, but it would add persisted
+state and a second code path to test for a preference the operating system already expresses.
 
 ## 15. Test seams marked `@internal`
 
@@ -142,3 +148,30 @@ A few pure functions (`createLogger`, `addressKey`, `dominantPollutant`, `isStag
 `outdoorWindows`, `createWorkspaceStore`) are used inside their modules and exported only so unit
 tests can exercise them directly. They carry `@internal` so `knip --production` treats them as test
 seams rather than public API.
+
+## 16. Timezone is fixed to UTC in tests
+
+Local-day logic takes an injected clock and zone, so tests run in UTC from one place
+(`vitest.config.mts`; `playwright.config.ts` for e2e) instead of per-script environment variables.
+
+## 17. Property-based tests cover parsers and pure rules
+
+`tests/unit/properties.test.ts` uses fast-check for the invariants example tests cannot enumerate:
+`sanitizeText` is idempotent and removes control and bidirectional characters, `readJsonBody` never
+accepts more than its cap, `aqiCategory` never gets less severe as the reading rises,
+`roundCoordinate` is idempotent and `truncateAtWord` never exceeds its limit. Example tests still
+document the specific boundary cases.
+
+## 18. No end-to-end success path through the real plan route
+
+- **Context.** `/api/plan` and `/api/refine` need Gemini, and `/api/places` and `/api/air` need
+  Open-Meteo. The service takes its Open-Meteo and Gemini clients by injection, but the production
+  build offers no environment switch to point them at a local fake.
+- **Decision.** Playwright intercepts `/api/*` in the browser for journeys, and the real server is
+  exercised for what needs no upstream: security headers, every request-rejection path, the rate
+  limit (429 with `Retry-After`), and the CSP report endpoint. The route-to-service wiring is
+  covered by Vitest API tests with fakes.
+- **Consequence.** A contract drift between the browser schemas and the real server response would
+  be caught by the shared Zod schemas and the manual live run, not by e2e.
+- **Revisit.** Add an `E2E`-only upstream base URL setting and a local fake server if a drift bug
+  ever ships.

@@ -12,21 +12,21 @@ Gemini for a plan for the next 24 hours:
 - **community actions** neighbours, schools and resident groups can take together;
 
 and it **explains the direct impact of every choice**: forecast PM2.5 at the hour you go out and how
-much cleaner that is than the day's peak, CO₂e calculated from published emission factors (or
+much cleaner that is than your usual outing time (or the day's smokiest hour), CO₂e calculated from published emission factors (or
 clearly labelled as an AI estimate), and a running tally of what your commitments add up to.
 
 ## Problem statement mapping
 
-| Clause                                 | Feature                                                                                                 | Where                                                                                                              |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| GenAI-powered assistant                | Gemini 2.5 Flash writes and revises the plan with schema-constrained JSON                               | [lib/gemini.ts](lib/gemini.ts), [lib/prompts.ts](lib/prompts.ts)                                                   |
-| families and communities               | household composition drives health guidance; Community tab                                             | [lib/household.ts](lib/household.ts), [components/plan/CommunityActions.tsx](components/plan/CommunityActions.tsx) |
-| severe winter smog and urban pollution | live US AQI, PM2.5/PM10/NO₂/O₃/CO, WHO multiples, winter stagnation (calm wind + shallow mixing layer)  | [lib/air/](lib/air/), [components/plan/AirNowCard.tsx](components/plan/AirNowCard.tsx)                             |
-| low-emission daily routines            | time-blocked routine placed in the forecast's cleanest hours, with per-item exposure                    | [lib/routine.ts](lib/routine.ts), [components/plan/RoutineList.tsx](components/plan/RoutineList.tsx)               |
-| indoor air quality hacks               | indoor fixes with steps, cost, effort and impact; CADR purifier sizing                                  | [components/plan/IndoorHacks.tsx](components/plan/IndoorHacks.tsx), [lib/purifier.ts](lib/purifier.ts)             |
-| sustainable alternatives               | swaps with calculated (transport) or estimated (other) CO₂e and exposure effect                         | [lib/impact.ts](lib/impact.ts), [components/plan/SwapsImpact.tsx](components/plan/SwapsImpact.tsx)                 |
-| tailored to location and lifestyle     | geocoded place or device location (rounded to ~1 km) + lifestyle intake in every prompt                 | [lib/schema/intake.ts](lib/schema/intake.ts), [lib/promptBlocks.ts](lib/promptBlocks.ts)                           |
-| clearly explaining the direct impact   | "why" on every item, exposure % vs peak, CO₂e basis, Calculated vs AI-estimate badges, commitment tally | [lib/impact.ts](lib/impact.ts), [components/plan/ImpactTally.tsx](components/plan/ImpactTally.tsx)                 |
+| Clause                                 | Feature                                                                                                                                         | Where                                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| GenAI-powered assistant                | Gemini 2.5 Flash writes and revises the plan with schema-constrained JSON                                                                       | [lib/gemini.ts](lib/gemini.ts), [lib/prompts.ts](lib/prompts.ts)                                                   |
+| families and communities               | household composition drives health guidance; Community tab                                                                                     | [lib/household.ts](lib/household.ts), [components/plan/CommunityActions.tsx](components/plan/CommunityActions.tsx) |
+| severe winter smog and urban pollution | live US AQI, PM2.5/PM10/NO₂/O₃, WHO multiples, winter stagnation (calm wind + shallow mixing layer)                                             | [lib/air/](lib/air/), [components/plan/AirNowCard.tsx](components/plan/AirNowCard.tsx)                             |
+| low-emission daily routines            | time-blocked routine placed in the forecast's cleanest hours, with per-item exposure                                                            | [lib/routine.ts](lib/routine.ts), [components/plan/RoutineList.tsx](components/plan/RoutineList.tsx)               |
+| indoor air quality hacks               | indoor fixes with steps, cost, effort and impact; CADR purifier sizing                                                                          | [components/plan/IndoorHacks.tsx](components/plan/IndoorHacks.tsx), [lib/purifier.ts](lib/purifier.ts)             |
+| sustainable alternatives               | swaps with calculated (transport) or estimated (other) CO₂e and exposure effect                                                                 | [lib/impact.ts](lib/impact.ts), [components/plan/SwapsImpact.tsx](components/plan/SwapsImpact.tsx)                 |
+| tailored to location and lifestyle     | geocoded place or device location (rounded to ~1 km) + lifestyle intake in every prompt                                                         | [lib/schema/intake.ts](lib/schema/intake.ts), [lib/promptBlocks.ts](lib/promptBlocks.ts)                           |
+| clearly explaining the direct impact   | "why" on every item, exposure % vs your usual outing or the day's smokiest hour, CO₂e basis, Calculated vs AI-estimate badges, commitment tally | [lib/impact.ts](lib/impact.ts), [components/plan/ImpactTally.tsx](components/plan/ImpactTally.tsx)                 |
 
 ## How it works
 
@@ -64,7 +64,7 @@ React Testing Library, Playwright + axe-core. Node ≥ 22.12.
 
 ```bash
 npm ci
-# create .env.local containing GEMINI_API_KEY=<your key> (copy .env.example if the repo has one)
+# create .env.local containing GEMINI_API_KEY=<your key> (see .env.example if present)
 npm run dev                  # http://localhost:3000
 ```
 
@@ -72,10 +72,13 @@ npm run dev                  # http://localhost:3000
 | --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GEMINI_API_KEY`      | yes      | Server-side Gemini key; validated at startup, never logged                                                                                    |
 | `GEMINI_MODEL`        | no       | Overrides the default Gemini model id (`gemini-2.5-flash`)                                                                                    |
-| `DAILY_MODEL_BUDGET`  | no       | Model requests allowed per UTC day across the process (default 2000; `0` turns plan generation off)                                           |
+| `DAILY_MODEL_BUDGET`  | no       | Model calls (retries included) allowed per UTC day across the process (default 2000; `0` turns plan generation off)                           |
+| `VERCEL`              | no       | Set by Vercel itself (`1`); rate limits then key on its overwritten `x-vercel-forwarded-for` header                                           |
 | `TRUST_PROXY_HEADERS` | no       | Set to `true` only behind your own reverse proxy: rate limits then key on `X-Forwarded-For`. Unset, forwarded headers are ignored (spoofable) |
 
-Open-Meteo needs no key. Never commit `.env.local`.
+Open-Meteo needs no key. Never commit `.env.local`. Use a paid-tier Gemini key (or Vertex AI): free-tier
+terms let Google use prompts, which carry household details, to improve its products. Set a spend cap
+on the key.
 
 ## Scripts
 

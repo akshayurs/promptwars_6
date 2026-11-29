@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, failApi, makeWorkspace, mockApi, seedWorkspace, test } from "./fixtures";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"];
+const SCANNED_PAGES = ["/", "/plan", "/plan/summary", "/methodology", "/accessibility"] as const;
 const TABS = ["Today's routine", "Indoor air", "Swaps and impact", "Health", "Community"] as const;
 
 const expectNoViolations = async (page: Page): Promise<void> => {
@@ -18,12 +19,12 @@ const expectNoViolations = async (page: Page): Promise<void> => {
 };
 
 test.describe("accessibility", () => {
-  test("intake page", async ({ page }) => {
+  test("intake page has no axe violations", async ({ page }) => {
     await page.goto("/");
     await expectNoViolations(page);
   });
 
-  test("intake with errors and place matches", async ({ page }) => {
+  test("intake with an error summary and place matches has no axe violations", async ({ page }) => {
     await mockApi(page);
     await page.goto("/");
     await page.getByLabel("Town or city").fill("Delhi");
@@ -35,7 +36,7 @@ test.describe("accessibility", () => {
   });
 
   for (const tab of TABS) {
-    test(`workspace ${tab} tab`, async ({ page }) => {
+    test(`workspace ${tab} tab has no axe violations`, async ({ page }) => {
       await seedWorkspace(page, makeWorkspace());
       await page.goto("/plan");
       await page.getByRole("tab", { name: tab }).click();
@@ -44,20 +45,27 @@ test.describe("accessibility", () => {
     });
   }
 
-  test("summary page", async ({ page }) => {
+  test("summary page has no axe violations", async ({ page }) => {
     await seedWorkspace(page, makeWorkspace());
     await page.goto("/plan/summary");
     await expectNoViolations(page);
   });
 
-  test("not found page", async ({ page, guard }) => {
-    guard.allow(/404/);
+  for (const path of ["/methodology", "/accessibility"]) {
+    test(`${path} page has no axe violations`, async ({ page }) => {
+      await page.goto(path);
+      await expectNoViolations(page);
+    });
+  }
+
+  test("not found page has no axe violations", async ({ page, guard }) => {
+    guard.allow(/Failed to load resource: the server responded with a status of 404/);
     await page.goto("/missing-page");
     await expectNoViolations(page);
   });
 
-  test("refine failure message", async ({ page, guard }) => {
-    guard.allow(/504/);
+  test("a refine failure message has no axe violations", async ({ page, guard }) => {
+    guard.allow(/Failed to load resource: the server responded with a status of 504/);
     await mockApi(page);
     await failApi(page, {
       path: "/api/refine",
@@ -81,7 +89,7 @@ test.describe("accessibility", () => {
     test(`intake, plan and summary pass axe in ${name}`, async ({ page }) => {
       await seedWorkspace(page, makeWorkspace());
       await page.emulateMedia(media);
-      for (const path of ["/", "/plan", "/plan/summary"]) {
+      for (const path of SCANNED_PAGES) {
         await page.goto(path);
         await expectNoViolations(page);
       }

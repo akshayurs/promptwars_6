@@ -21,7 +21,10 @@ Conventions:
 - Lint: Vitest, Testing Library, jest-dom and Playwright ESLint plugins apply only to tests.
 - Production-only dead code: `npm run knip:prod` ignores tests as usage.
 - CI also emits JUnit files and GitHub annotations; Firefox joins the e2e run in CI.
-- Not done: mutation testing and property-based tests (see [DECISIONS.md](DECISIONS.md)).
+- Property-based tests (fast-check) for parsers and pure rules: `tests/unit/properties.test.ts`.
+- Mutation testing: `npm run mutation` (Stryker on `lib/**`, nightly and manual workflow).
+- Test order is shuffled; a failing run prints its seed (reproduce with `--sequence.seed`).
+- Not done: an e2e success path through the real plan route, WebKit (see [DECISIONS.md](DECISIONS.md)).
 - Tests are named by behaviour; no snapshot-only tests; `expect.requireAssertions` is on.
 - Coverage is measured with V8 and enforced by thresholds in `vitest.config.mts`.
 

@@ -20,9 +20,10 @@ Target: WCAG 2.2 AA.
   meet the WCAG 2.2 minimum target size of 24×24 px.
 - **Adaptation:** reflows to 320 px, respects `prefers-reduced-motion`, `prefers-color-scheme` and
   forced colours.
-- **Verification:** axe-core scans in Playwright on every page, desktop and mobile, plus the intake
-  with errors, a refine failure, dark colour scheme and forced colours; end-to-end tests cover a
-  keyboard-only journey (skip link, form, tabs with arrow keys), 320 px reflow without horizontal
+- **Verification:** axe-core scans in Playwright on `/`, `/plan` (every tab), `/plan/summary`, `/methodology`,
+  `/accessibility` and the 404 page, desktop and mobile, plus the intake
+  with errors, a refine failure, dark colour scheme and forced colours; end-to-end tests (dark, forced colours and 320 px reflow include the
+  statement and methodology pages) cover a keyboard-only journey (skip link, form, tabs with arrow keys), 320 px reflow without horizontal
   scrolling and reduced motion; component tests query by role and accessible name.
 
 ## Known limitations
@@ -33,5 +34,5 @@ Target: WCAG 2.2 AA.
   marked up separately if a household enters notes in another language.
 - Colour-contrast is checked by axe in light and dark schemes only; forced-colours mode is checked
   for structure, not contrast, because the browser controls the palette.
-- There is no separate public accessibility statement page yet; report problems through the
-  repository issue tracker.
+- The in-app statement at [/accessibility](../app/accessibility/page.tsx) (linked from the footer)
+  is the public place to report problems; it mirrors this page and should be updated with it.

@@ -16,6 +16,7 @@ const MAX_FILE_LINES = 150;
 const MAX_PARAMS = 3;
 
 export default defineConfig([
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" } },
   globalIgnores([
     ".next/**",
     "out/**",
@@ -74,20 +75,37 @@ export default defineConfig([
   {
     ...vitest.configs.recommended,
     files: ["tests/unit/**", "tests/api/**", "tests/components/**", "tests/*.ts"],
-    rules: { ...vitest.configs.recommended.rules, "vitest/no-conditional-expect": "off" },
+    rules: { ...vitest.configs.recommended.rules },
   },
   {
     ...testingLibrary.configs["flat/react"],
     files: ["tests/components/**/*.{ts,tsx}"],
     rules: {
       ...testingLibrary.configs["flat/react"].rules,
-      "testing-library/no-node-access": "off",
-      "testing-library/no-container": "off",
       "testing-library/no-unnecessary-act": "off",
       "testing-library/prefer-presence-queries": "off",
       "testing-library/render-result-naming-convention": "off",
     },
   },
+  {
+    // Legacy tests that still query the DOM structure or branch around expects; new tests get the
+    // strict rules. Burn this list down rather than adding to it.
+    files: [
+      "tests/components/ui/Icons.test.tsx",
+      "tests/components/ui/LoadingPlaceholder.test.tsx",
+      "tests/components/ui/Alert.test.tsx",
+      "tests/components/plan/RoutineList.test.tsx",
+      "tests/components/plan/PlanWorkspace.test.tsx",
+      "tests/components/plan/IndoorHacks.test.tsx",
+      "tests/components/plan/HealthGuidance.test.tsx",
+      "tests/components/plan/ForecastStrip.test.tsx",
+      "tests/components/summary/PlanSummary.test.tsx",
+      "tests/components/intake/IntakeForm.test.tsx",
+      "tests/components/SavedPlanNotice.test.tsx",
+    ],
+    rules: { "testing-library/no-node-access": "off", "testing-library/no-container": "off" },
+  },
+  { files: ["tests/unit/intakeForm.test.ts"], rules: { "vitest/no-conditional-expect": "off" } },
   {
     ...jestDom.configs["flat/recommended"],
     files: ["tests/components/**/*.{ts,tsx}"],

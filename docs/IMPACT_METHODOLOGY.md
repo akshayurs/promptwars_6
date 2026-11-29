@@ -20,15 +20,22 @@ API, queried for coordinates rounded to two decimals with `timezone=auto`, cache
 
 ## Exposure for routine items
 
-For every outdoor or commute item: forecast PM2.5 for the hour it starts, compared with the highest
-daytime (06:00–21:00) forecast hour:
+For every outdoor or commute item: forecast PM2.5 for the hour it starts, compared with a reference
+([lib/routine.ts](../lib/routine.ts)):
+
+1. the household's **usual outing slot** when the intake names one: the mean forecast PM2.5 over that
+   slot (`EXERCISE_HOURS` in [lib/constants.ts](../lib/constants.ts): early morning 05–08, morning
+   08–12, afternoon 12–17, evening 17–21);
+2. otherwise **the day's smokiest daytime hour** (highest forecast hour between 06:00 and 21:00).
 
 ```
-lessThanPeakPercent = max(0, round((peak − pm25) / peak × 100))
+lessPercent = max(0, round((reference − pm25) / reference × 100))
 ```
 
-Breathed dose scales with concentration × time × breathing rate, so moving the same activity from the
-peak hour to the cleaner hour cuts the dose by that percentage ([lib/routine.ts](../lib/routine.ts)).
+The screen says which reference was used ("27% less than your usual evening outing (220 µg/m³)").
+When the item is dirtier than the reference it says so instead of showing a negative percentage. This
+compares **concentrations at the start hour**; the item's duration is not modelled, so it is not a
+dose in µg/m³·h.
 
 ## CO₂e for swaps
 
@@ -41,7 +48,7 @@ kg CO₂e per week = (factor[fromMode] − factor[toMode]) × kmPerWeek
 
 | Mode                | kg CO₂e/km | Source                                                      |
 | ------------------- | ---------- | ----------------------------------------------------------- |
-| Walking, cycling    | 0          | no direct emissions                                         |
+| Walking, cycling    | 0          | no direct emissions (per passenger)                         |
 | Bus                 | 0.102      | UK DESNZ 2024, average local bus, per passenger-km          |
 | Metro or tram       | 0.029      | UK DESNZ 2024, light rail and tram, per passenger-km        |
 | Auto-rickshaw (CNG) | 0.108      | India GHG Programme 2015, CNG three-wheeler, per vehicle-km |
@@ -50,7 +57,19 @@ kg CO₂e per week = (factor[fromMode] − factor[toMode]) × kmPerWeek
 | Diesel car          | 0.168      | UK DESNZ 2024, average diesel car, per vehicle-km           |
 | Electric car        | 0.107      | 0.15 kWh/km × 0.71 kg CO₂/kWh (India CEA grid average)      |
 
-Private vehicles assume the traveller drives alone. Factors live in
+Each factor is either **per vehicle** (petrol, diesel and electric cars, motorcycle or scooter,
+auto-rickshaw: everyone aboard shares the same emissions) or **per passenger** (bus, metro, walking,
+cycling: each traveller adds their own). Weekly emissions for a mode are therefore
+
+```
+per-vehicle:   factor × kmPerWeek
+per-passenger: factor × kmPerWeek × travellers
+```
+
+A school run counts one adult escort plus the household's children under 12, and at least one child
+when none are listed (`schoolRunTravellers` in [lib/household.ts](../lib/household.ts)); the commute
+counts one traveller. Swapping a school-run car for the bus therefore compares one car with
+`1 + children` bus passengers, and can be negative. Factors live in
 [lib/emissionFactors.ts](../lib/emissionFactors.ts); the maths in [lib/impact.ts](../lib/impact.ts).
 
 **Other swaps** (heating, cooking, waste burning, energy) depend on appliance and fuel details the
@@ -59,10 +78,17 @@ intake does not collect, so the model gives an estimate with a one-line basis. T
 
 ## Commitment tally
 
+Calculated and AI-estimated figures are **never blended**; each has its own weekly and yearly total
+([lib/impact.ts](../lib/impact.ts)):
+
 ```
-yearly kg = round((Σ calculated + Σ estimated kg per week) × 52)
-equivalent petrol-car km = round(yearly kg ÷ 0.164)
+calculated yearly kg = round(Σ calculated kg per week × 52)
+estimated yearly kg  = round(Σ estimated kg per week × 52)
+equivalent petrol-car km = round(|calculated yearly kg| ÷ 0.164)
 ```
+
+Figures are signed: a positive total is **avoided**, a negative one is **added**, and the screen says
+which. The petrol-car equivalent uses only the calculated total.
 
 ## Purifier sizing
 

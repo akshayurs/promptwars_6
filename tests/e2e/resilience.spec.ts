@@ -13,7 +13,7 @@ test.describe("failures, device location and persistence", () => {
     page,
     guard,
   }) => {
-    guard.allow(/503/);
+    guard.allow(/Failed to load resource: the server responded with a status of 503/);
     await mockApi(page);
     await failApi(page, {
       path: "/api/plan",
@@ -35,7 +35,7 @@ test.describe("failures, device location and persistence", () => {
     page,
     guard,
   }) => {
-    guard.allow(/504/);
+    guard.allow(/Failed to load resource: the server responded with a status of 504/);
     await mockApi(page);
     await failApi(page, {
       path: "/api/refine",
@@ -51,6 +51,39 @@ test.describe("failures, device location and persistence", () => {
     await expect(page.getByRole("button", { name: "Undo last update" })).toBeHidden();
   });
 
+  test("cancelling a slow plan request keeps the form and says it was cancelled", async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.route("**/api/plan", () => new Promise<void>(() => undefined));
+    await page.goto("/");
+    await fillIntake(page);
+    await page.getByRole("button", { name: "Get my clean-air plan" }).click();
+    await page.getByRole("button", { name: /cancel/i }).click();
+    await expect(page.getByRole("status").filter({ hasText: /cancelled/i })).toBeVisible();
+    await expect(page.getByLabel("Children under 12")).toHaveValue("1");
+  });
+
+  test("a rate-limited plan request shows the server message and can be retried", async ({
+    page,
+    guard,
+  }) => {
+    guard.allow(/Failed to load resource: the server responded with a status of 429/);
+    await mockApi(page);
+    await failApi(page, {
+      path: "/api/plan",
+      status: 429,
+      error: "Too many requests. Please wait a moment and try again.",
+    });
+    await page.goto("/");
+    await fillIntake(page);
+    await page.getByRole("button", { name: "Get my clean-air plan" }).click();
+    await expect(
+      page.getByText("Too many requests. Please wait a moment and try again."),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Get my clean-air plan" })).toBeEnabled();
+  });
+
   test("device location fills the place with rounded coordinates", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 28.6139, longitude: 77.209 });
@@ -63,12 +96,23 @@ test.describe("failures, device location and persistence", () => {
 
   test("a denied location permission explains itself and offers search instead", async ({
     page,
-    context,
   }) => {
-    await context.clearPermissions();
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (_found, failed) => {
+        failed?.({
+          code: 1,
+          message: "denied",
+          PERMISSION_DENIED: 1,
+          POSITION_UNAVAILABLE: 2,
+          TIMEOUT: 3,
+        });
+      };
+    });
     await page.goto("/");
     await page.getByRole("button", { name: "Use my current location" }).click();
-    await expect(page.getByRole("status").filter({ hasText: /location|search/i })).toBeVisible();
+    await expect(
+      page.getByText("Location permission was denied. Search for your town instead."),
+    ).toBeVisible();
     await expect(page.getByLabel("Town or city")).toBeVisible();
   });
 

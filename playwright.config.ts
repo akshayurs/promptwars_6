@@ -33,6 +33,10 @@ export default defineConfig({
     url: BASE_URL,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { GEMINI_API_KEY: "e2e-test-key-not-used-because-network-is-intercepted" },
+    env: {
+      GEMINI_API_KEY: "e2e-test-key-not-used-because-network-is-intercepted",
+      // Lets the security specs give each request its own rate-limit bucket via X-Forwarded-For.
+      TRUST_PROXY_HEADERS: "true",
+    },
   },
 });

@@ -11,7 +11,6 @@ describe("lib/zod jitless configuration", () => {
   });
 
   it("turns off Zod's compiled parsers in the browser so the nonce CSP is not violated", async () => {
-    expect(window).toBeDefined();
     await import("@/lib/zod");
     expect(config().jitless).toBe(true);
   });

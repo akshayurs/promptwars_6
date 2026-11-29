@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - `GEMINI_MODEL` (model override) and `TRUST_PROXY_HEADERS` (trust `X-Forwarded-For` only behind your
   own proxy) environment variables.
 - Geocoding cache and PM10, NO₂ and O₃ readings alongside PM2.5 in the air card.
+- Property-based tests (fast-check), a nightly Stryker mutation workflow on `lib/**`, shuffled test
+  order, and a `console.warn` trap.
 - `docs/DECISIONS.md` recording deliberate trade-offs; verification and demo evidence in the README.
 - `knip --production` gate (`npm run knip:prod`), test-hygiene ESLint plugins (Vitest, Testing
   Library, jest-dom, Playwright), `npm audit signatures` and a Node 24 compatibility job in CI.

@@ -27,6 +27,8 @@ export default defineConfig({
     testTimeout: 15_000,
     reporters: process.env.CI ? ["default", "github-actions", "junit"] : ["default"],
     outputFile: { junit: "test-results/vitest-junit.xml" },
+    // Shuffled order (seed printed on failure with --sequence.seed) catches inter-test coupling.
+    sequence: { shuffle: true },
     restoreMocks: true,
     unstubGlobals: true,
     unstubEnvs: true,

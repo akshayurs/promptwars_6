@@ -3,6 +3,7 @@ import { expect, test as base, type Page, type Route } from "@playwright/test";
 import { STORAGE_KEY } from "../../lib/constants";
 import type { StoredWorkspace } from "../../lib/schema/workspace";
 import { makeAir, makeResponse, PLACE } from "../fixtures";
+import { FIXED_NOW } from "../unit/clock";
 
 export { expect };
 export { makeWorkspace } from "../fixtures";
@@ -18,9 +19,17 @@ type BrowserWindow = { reportCsp: (detail: string) => void };
  * Every test fails on console errors, uncaught page errors and CSP violations, so a regression in
  * the nonce CSP or a swallowed runtime error cannot pass silently.
  */
-export const test = base.extend<{ guard: Guard }>({
+type Options = { frozenClock: boolean };
+
+export const test = base.extend<{ guard: Guard } & Options>({
+  /** Off only where a test needs the browser's real clock (navigation timing). */
+  frozenClock: [true, { option: true }],
   guard: [
-    async ({ page }, use) => {
+    async ({ page, frozenClock }, use) => {
+      // Same instant as the seeded fixtures, so saved workspaces never age out of storage.
+      if (frozenClock) {
+        await page.clock.setFixedTime(FIXED_NOW);
+      }
       const problems: string[] = [];
       const allowed: RegExp[] = [];
       page.on("console", (message) => {

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, makeWorkspace, mockApi, seedWorkspace, test } from "./fixtures";
 
-const PAGES = ["/", "/plan", "/plan/summary"] as const;
+const PAGES = ["/", "/plan", "/plan/summary", "/methodology", "/accessibility"] as const;
 
 const tabUntil = async (page: Page, isTarget: () => Promise<boolean>): Promise<void> => {
   for (let step = 0; step < 40; step += 1) {
@@ -20,25 +20,38 @@ const focusedRole = (page: Page, role: string): (() => Promise<boolean>) => {
 };
 
 test.describe("keyboard, reflow and motion", () => {
-  test("keyboard only: skip link, form entry, place choice and tab arrows", async ({ page }) => {
-    await mockApi(page);
-    await page.goto("/");
-    await page.keyboard.press("Tab");
-    const skipLink = page.getByRole("link", { name: /skip to main content/i });
-    await expect(skipLink).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("main")).toBeFocused();
+  // The app reads the real navigation timing to keep the skip link as the first Tab stop.
+  test.describe("with the real clock", () => {
+    test.use({ frozenClock: false });
 
-    await page.keyboard.press("Tab");
-    await expect(page.getByLabel("Town or city")).toBeFocused();
-    await page.keyboard.type("Delhi");
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("radio").first()).toBeVisible();
-    await tabUntil(page, () =>
-      page.evaluate(() => document.activeElement?.getAttribute("type") === "radio"),
-    );
-    await page.keyboard.press("Space");
-    await expect(page.getByText(/^Selected:/)).toBeVisible();
+    test("keyboard only: skip link, place choice, submit and arrival on the plan", async ({
+      page,
+    }) => {
+      await mockApi(page);
+      await page.goto("/");
+      await page.keyboard.press("Tab");
+      const skipLink = page.getByRole("link", { name: /skip to main content/i });
+      await expect(skipLink).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("main")).toBeFocused();
+
+      await page.keyboard.press("Tab");
+      await expect(page.getByLabel("Town or city")).toBeFocused();
+      await page.keyboard.type("Delhi");
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("radio").first()).toBeVisible();
+      await tabUntil(page, () =>
+        page.evaluate(() => document.activeElement?.getAttribute("type") === "radio"),
+      );
+      await page.keyboard.press("Space");
+      await expect(page.getByText(/^Selected:/)).toBeVisible();
+      await tabUntil(page, () =>
+        page.evaluate(() => document.activeElement?.textContent === "Get my clean-air plan"),
+      );
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/plan$/);
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    });
   });
 
   test("keyboard only: arrow keys move between plan tabs", async ({ page }) => {

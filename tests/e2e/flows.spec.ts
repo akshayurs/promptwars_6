@@ -1,3 +1,8 @@
+import { readFile } from "node:fs/promises";
+
+import { StoredWorkspaceSchema } from "../../lib/schema/workspace";
+import { PLACE } from "../fixtures";
+
 import { expect, fillIntake, makeWorkspace, mockApi, seedWorkspace, test } from "./fixtures";
 
 test.describe("clean-air plan journey", () => {
@@ -59,7 +64,12 @@ test.describe("clean-air plan journey", () => {
     await expect(page.getByRole("heading", { name: "Clean-air plan summary" })).toBeVisible();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export JSON" }).click();
-    expect((await download).suggestedFilename()).toMatch(/^clearair-delhi-.*\.json$/);
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^clearair-delhi-.*\.json$/);
+    const exported = StoredWorkspaceSchema.parse(
+      JSON.parse(await readFile(await file.path(), "utf8")),
+    );
+    expect(exported.intake.place.label).toBe(PLACE.label);
     await page.emulateMedia({ media: "print" });
     await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
     await page.emulateMedia({ media: "screen" });

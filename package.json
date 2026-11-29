@@ -27,6 +27,7 @@
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "mutation": "stryker run",
     "knip": "knip",
     "knip:prod": "knip --production",
     "check": "npm run lint && npm run format && npm run typecheck && npm run test && npm run knip && npm run knip:prod && npm run build"
@@ -43,6 +44,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@playwright/test": "1.64.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
@@ -61,6 +64,7 @@
     "eslint-plugin-playwright": "2.12.2",
     "eslint-plugin-sonarjs": "4.2.2",
     "eslint-plugin-testing-library": "7.16.3",
+    "fast-check": "4.11.0",
     "jsdom": "29.1.1",
     "knip": "6.41.0",
     "prettier": "3.9.10",
@@ -72,6 +76,12 @@
   "overrides": {
     "eslint-plugin-sonarjs": {
       "minimatch": "11.0.9"
+    },
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.9"
+    },
+    "typed-rest-client": {
+      "qs": "6.17.1"
     }
   }
 }
