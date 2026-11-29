@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import { API } from "@/lib/constants";
+import { UpstreamError, untilAborted, withJitter } from "@/lib/upstream";
+
+describe("UpstreamError", () => {
+  it("carries the upstream status and retry hint when given", () => {
+    expect(
+      new UpstreamError("busy", "Busy", { upstreamStatus: 429, retryAfterMs: 1_000 }),
+    ).toMatchObject({ code: "busy", message: "Busy", upstreamStatus: 429, retryAfterMs: 1_000 });
+  });
+
+  it("leaves the details unset by default", () => {
+    expect(new UpstreamError("timeout", "Slow")).toMatchObject({
+      upstreamStatus: undefined,
+      retryAfterMs: undefined,
+    });
+  });
+});
+
+describe("withJitter", () => {
+  it("keeps the full delay at the bottom of the random range", () => {
+    expect(withJitter(1_000, () => 0)).toBe(1_000);
+  });
+
+  it("shortens the delay by at most the jitter ratio", () => {
+    expect(withJitter(1_000, () => 1)).toBe(1_000 * (1 - API.retryJitterRatio));
+  });
+});
+
+describe("untilAborted", () => {
+  it("settles with the work when the signal stays quiet", async () => {
+    await expect(untilAborted(Promise.resolve(3), new AbortController().signal)).resolves.toBe(3);
+  });
+
+  it("passes on the work's own failure", async () => {
+    const failure = new Error("boom");
+    await expect(untilAborted(Promise.reject(failure), new AbortController().signal)).rejects.toBe(
+      failure,
+    );
+  });
+
+  it("rejects with a timeout as soon as the signal aborts, without waiting for the work", async () => {
+    const controller = new AbortController();
+    const pending = untilAborted(new Promise(() => undefined), controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: "timeout" });
+  });
+
+  it("rejects at once for a signal that has already aborted", async () => {
+    await expect(untilAborted(Promise.resolve(1), AbortSignal.abort())).rejects.toMatchObject({
+      code: "timeout",
+    });
+  });
+});

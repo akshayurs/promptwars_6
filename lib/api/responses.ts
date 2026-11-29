@@ -4,7 +4,7 @@ import type { RejectionReason } from "@/lib/http";
 import type { Logger } from "@/lib/logger";
 import type { RateLimitDecision } from "@/lib/rateLimit";
 
-type HeaderMap = Record<string, string>;
+export type HeaderMap = Record<string, string>;
 
 // JSON is never rendered as a document, so nothing on these responses may load or be framed.
 const API_RESPONSE_HEADERS: Readonly<HeaderMap> = {

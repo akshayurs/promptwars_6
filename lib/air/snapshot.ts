@@ -1,11 +1,10 @@
 import { FORECAST } from "@/lib/constants";
 import type { AirQualityResponse, WeatherResponse } from "@/lib/air/openMeteoSchemas";
+import { oneDecimal } from "@/lib/math";
 import type { AirSnapshot, HourlyAir, Place } from "@/lib/schema/air";
 
 /** Length of the YYYY-MM-DDTHH prefix that identifies a forecast hour. */
 const HOUR_KEY_LENGTH = 13;
-
-const oneDecimal = (value: number): number => Math.round(value * 10) / 10;
 
 const optional = (value: number | null | undefined): number | null =>
   value === null || value === undefined ? null : oneDecimal(value);

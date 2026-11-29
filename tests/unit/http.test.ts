@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clientKey, isCrossSiteRequest, readJsonBody } from "@/lib/http";
+import { isCrossSiteRequest, readCapped, readJsonBody } from "@/lib/http";
 
 const post = (body: string, headers: Record<string, string> = {}): Request =>
   new Request("http://localhost/api", {
@@ -49,6 +49,18 @@ describe("readJsonBody", () => {
   it("returns 413 for a declared oversize body", async () => {
     const request = post("{}", { "content-length": "101" });
     expect(await readJsonBody(request, 100)).toMatchObject({ ok: false, status: 413 });
+  });
+
+  it("accepts a body of exactly the byte limit", async () => {
+    const body = JSON.stringify("x".repeat(98));
+    expect(new TextEncoder().encode(body)).toHaveLength(100);
+    expect(await readJsonBody(post(body), 100)).toEqual({ ok: true, value: "x".repeat(98) });
+  });
+
+  it("returns 413 for a body one byte over the limit", async () => {
+    expect(await readJsonBody(post(JSON.stringify("x".repeat(99))), 100)).toMatchObject({
+      status: 413,
+    });
   });
 
   it("returns 413 for an actual oversize body without a declared length", async () => {
@@ -147,55 +159,9 @@ describe("readJsonBody", () => {
   });
 });
 
-describe("clientKey", () => {
-  const withHeaders = (headers: Record<string, string>) =>
-    new Request("http://localhost", { headers });
-
-  it("uses the right-most x-forwarded-for entry appended by the trusted proxy", () => {
-    expect(clientKey(withHeaders({ "x-forwarded-for": " spoofed , client-b " }))).toBe("client-b");
-  });
-
-  it("ignores empty x-forwarded-for segments", () => {
-    expect(clientKey(withHeaders({ "x-forwarded-for": "client-a, ,  ," }))).toBe("client-a");
-  });
-
-  it("falls back to x-real-ip when x-forwarded-for has no usable entry", () => {
-    expect(clientKey(withHeaders({ "x-forwarded-for": " , ", "x-real-ip": " client-d " }))).toBe(
-      "client-d",
-    );
-  });
-
-  it("ignores a blank x-real-ip", () => {
-    expect(clientKey(withHeaders({ "x-real-ip": "  " }))).toBe("anonymous");
-  });
-
-  it("falls back to x-real-ip", () => {
-    expect(clientKey(withHeaders({ "x-real-ip": "client-c" }))).toBe("client-c");
-  });
-
-  it("falls back to anonymous", () => {
-    expect(clientKey(withHeaders({}))).toBe("anonymous");
-  });
-
-  it("gives every IPv6 address in one /64 the same key", () => {
-    const first = clientKey(withHeaders({ "x-forwarded-for": "2001:db8:1:2::1" }));
-    const rotated = clientKey(
-      withHeaders({ "x-forwarded-for": "2001:db8:1:2:abcd:ef01:2345:6789" }),
-    );
-    expect(first).toBe("2001:db8:1:2:0:0:0:0/64");
-    expect(rotated).toBe(first);
-  });
-
-  it("normalises the IPv6 prefix from x-real-ip too", () => {
-    expect(clientKey(withHeaders({ "x-real-ip": "2001:db8:1:2:0:0:0:7".toUpperCase() }))).toBe(
-      "2001:db8:1:2:0:0:0:0/64",
-    );
-  });
-
-  it("keeps IPv4 and IPv4-mapped IPv6 clients per address", () => {
-    const ipv4 = "203.0.113.7";
-    expect(clientKey(withHeaders({ "x-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
-    expect(clientKey(withHeaders({ "x-forwarded-for": `::ffff:${ipv4}` }))).toBe("203.0.113.7");
+describe("readCapped", () => {
+  it("reads a missing body as no bytes", async () => {
+    expect(await readCapped(null, 10)).toEqual(new Uint8Array());
   });
 });
 

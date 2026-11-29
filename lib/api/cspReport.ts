@@ -4,13 +4,19 @@ import { z } from "zod";
 
 import { countBy } from "@/lib/collections";
 import { LIMITS } from "@/lib/constants";
-import { clientKey, readJsonBody } from "@/lib/http";
+import { readJsonBody } from "@/lib/http";
 import type { Logger } from "@/lib/logger";
 import type { RateLimiter } from "@/lib/rateLimit";
 
-import { emptyResponse, rateLimitHeaders, rejectRequest, type Rejection } from "./responses";
+import { rateLimited } from "./rejections";
+import { emptyResponse, rejectRequest, type Rejection } from "./responses";
 
-export type CspReportDependencies = { limiter: RateLimiter; logger: Logger };
+export type CspReportDependencies = {
+  /** Rate-limit key for the caller; undefined when no trusted address is known. */
+  identify: (request: Request) => string | undefined;
+  limiter: RateLimiter;
+  logger: Logger;
+};
 
 type Violation = { directive: string; blocked: string };
 
@@ -94,17 +100,10 @@ export const createCspReportRoute =
     const correlationId = crypto.randomUUID();
     const reject = (rejection: Rejection): Response =>
       rejectRequest(rejection, correlationId, deps.logger);
-    const decision = deps.limiter.consume(clientKey(request));
-    if (!decision.allowed) {
-      return reject({
-        status: 429,
-        reason: "rate_limited",
-        message: "Too many reports. Please wait a moment.",
-        headers: {
-          ...rateLimitHeaders(decision),
-          "Retry-After": String(decision.retryAfterSeconds),
-        },
-      });
+    const key = deps.identify(request);
+    const decision = key === undefined ? undefined : deps.limiter.consume(key);
+    if (decision?.allowed === false) {
+      return reject(rateLimited(decision, "Too many reports. Please wait a moment."));
     }
     const body = await readJsonBody(request, LIMITS.cspReportBodyBytes, REPORT_MEDIA_TYPES);
     if (!body.ok) {

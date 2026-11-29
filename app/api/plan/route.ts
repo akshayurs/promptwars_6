@@ -1,5 +1,4 @@
 import { modelGuards, service } from "@/lib/api/deps";
-import { methodNotAllowed } from "@/lib/api/responses";
 import { createJsonRoute } from "@/lib/api/route";
 import { PlanRequestSchema } from "@/lib/schema/api";
 
@@ -11,8 +10,4 @@ export const POST = createJsonRoute({
   execute: (request, context) => service.plan(request, context),
   guards: modelGuards,
 });
-export const GET = methodNotAllowed;
-export const PUT = methodNotAllowed;
-export const PATCH = methodNotAllowed;
-export const DELETE = methodNotAllowed;
-export const OPTIONS = methodNotAllowed;
+export { DELETE, GET, OPTIONS, PATCH, PUT } from "@/lib/api/postOnly";

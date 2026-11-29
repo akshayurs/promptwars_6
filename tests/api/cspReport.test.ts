@@ -8,9 +8,10 @@ import { createRateLimiter } from "@/lib/rateLimit";
 const lines: string[] = [];
 const logs = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
 
-const build = (capacity = 100) =>
+const build = (capacity = 100, identify: (request: Request) => string | undefined = () => "c") =>
   createCspReportRoute({
-    limiter: createRateLimiter({ capacity, refillPerSecond: 0.001, now: () => 0 }),
+    identify,
+    limiter: createRateLimiter({ capacity, refillPerSecond: 0.001, maxKeys: 10, now: () => 0 }),
     logger: createLogger((line) => lines.push(line)),
   });
 
@@ -127,5 +128,12 @@ describe("createCspReportRoute", () => {
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(res.headers.get("RateLimit")).toBe('"default";r=0;t=1000');
     expect(logs().at(-1)).toMatchObject({ status: 429, reason: "rate_limited" });
+  });
+
+  it("does not rate limit reports from callers without a trusted address", async () => {
+    const route = build(1, () => undefined);
+    const body = [violation("img-src", "inline")];
+    expect((await send(route, body)).status).toBe(204);
+    expect((await send(route, body)).status).toBe(204);
   });
 });

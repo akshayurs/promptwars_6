@@ -17,8 +17,9 @@ export type RateLimitDecision = {
 export type RateLimiterOptions = {
   capacity: number;
   refillPerSecond: number;
+  /** Least-recently-used keys beyond this many are forgotten. */
+  maxKeys: number;
   now?: () => number;
-  maxKeys?: number;
 };
 
 export type RateLimiter = { consume(key: string): RateLimitDecision; size(): number };
@@ -40,8 +41,8 @@ const decide = (
 export const createRateLimiter = ({
   capacity,
   refillPerSecond,
+  maxKeys,
   now = Date.now,
-  maxKeys = API.rateLimit.maxKeys,
 }: RateLimiterOptions): RateLimiter => {
   // Map iteration order doubles as LRU order: every touch re-inserts the key at the end.
   const buckets = new Map<string, Bucket>();

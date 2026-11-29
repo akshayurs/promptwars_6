@@ -5,8 +5,9 @@ export const register = async (): Promise<void> => {
   if (process.env.NEXT_RUNTIME !== "nodejs") {
     return;
   }
-  const { readEnv } = await import("@/lib/env");
+  const { readEnv, readSettings } = await import("@/lib/env");
   readEnv();
+  readSettings();
 };
 
 const withoutQuery = (path: string): string => {

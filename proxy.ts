@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const NONCE_BYTES = 16;
+import { CSP_NONCE_BYTES } from "@/lib/constants";
+
 const CSP_REPORT_ENDPOINT = "/api/csp-report";
 const CSP_REPORT_GROUP = "csp";
 
 /** 128-bit base64 nonce from the platform CSPRNG, fresh for every request. */
 const createNonce = (): string =>
-  Buffer.from(crypto.getRandomValues(new Uint8Array(NONCE_BYTES))).toString("base64");
+  Buffer.from(crypto.getRandomValues(new Uint8Array(CSP_NONCE_BYTES))).toString("base64");
 
 /** Page CSP: nonce-locked scripts and styles, no framing, violations reported to our endpoint. */
 const buildContentSecurityPolicy = (nonce: string, isDevelopment: boolean): string =>

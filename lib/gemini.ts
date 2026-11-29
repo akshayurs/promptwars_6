@@ -1,22 +1,27 @@
 import "server-only";
 
-import { GoogleGenAI, HarmBlockThreshold, HarmCategory, type SafetySetting } from "@google/genai";
+import {
+  GoogleGenAI,
+  HarmBlockThreshold,
+  HarmCategory,
+  type GenerateContentParameters,
+  type SafetySetting,
+} from "@google/genai";
 
 import { API } from "@/lib/constants";
 import { systemClock, type Clock } from "@/lib/dates";
 import { parseGenerated, toGenerationError, usageFields } from "@/lib/geminiResponse";
 import { toGeminiResponseSchema } from "@/lib/geminiSchema";
-import { GeneratedPlanSchema } from "@/lib/schema/plan";
 import { logger as defaultLogger, type Logger } from "@/lib/logger";
 import type { Prompt } from "@/lib/prompts";
-import type { PlanContent } from "@/lib/schema/plan";
-import type { UpstreamFailure } from "@/lib/upstream";
+import { GeneratedPlanSchema, type PlanContent } from "@/lib/schema/plan";
+import { wait, withJitter, type Sleep, type UpstreamError } from "@/lib/upstream";
 
 export type ModelClient = Pick<GoogleGenAI, "models">;
 
 export type GenerationContext = { signal: AbortSignal; correlationId: string };
 
-export type Operation = keyof typeof API.geminiTemperature;
+type Operation = keyof typeof API.geminiTemperature;
 
 export type PlanWriter = (
   operation: Operation,
@@ -27,16 +32,29 @@ export type PlanWriter = (
 export type PlanWriterOptions = {
   clock?: Clock;
   logger?: Logger;
+  /** Model id; GEMINI_MODEL overrides the default. */
+  model?: string;
   /** Waits before retrying a busy model; injectable so tests do not wait. */
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: Sleep;
+  /** Source of retry jitter in [0, 1). */
+  random?: () => number;
 };
 
-const RETRYABLE: ReadonlySet<UpstreamFailure> = new Set(["malformed", "busy"]);
-
-const wait = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+/**
+ * Pause before retrying, or undefined when the failure is not worth retrying in this request:
+ * malformed replies retry at once; a busy model after its own hint or a jittered default, unless
+ * it asks for longer than the request can spare.
+ */
+const retryDelay = (failure: UpstreamError, random: () => number): number | undefined => {
+  if (failure.code === "malformed") {
+    return 0;
+  }
+  if (failure.code !== "busy") {
+    return undefined;
+  }
+  const hinted = failure.retryAfterMs ?? withJitter(API.geminiBusyRetryDelayMs, random);
+  return hinted <= API.geminiMaxBusyRetryDelayMs ? hinted : undefined;
+};
 
 const RESPONSE_JSON_SCHEMA = toGeminiResponseSchema(GeneratedPlanSchema);
 
@@ -47,13 +65,37 @@ const SAFETY_SETTINGS: SafetySetting[] = [
   HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
 ].map((category) => ({ category, threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE }));
 
+const requestFor = (
+  model: string,
+  { operation, prompt, signal }: { operation: Operation; prompt: Prompt; signal: AbortSignal },
+): GenerateContentParameters => ({
+  model,
+  contents: prompt.user,
+  config: {
+    systemInstruction: prompt.system,
+    responseMimeType: "application/json",
+    responseJsonSchema: RESPONSE_JSON_SCHEMA,
+    safetySettings: SAFETY_SETTINGS,
+    temperature: API.geminiTemperature[operation],
+    maxOutputTokens: API.geminiMaxOutputTokens,
+    thinkingConfig: { thinkingBudget: API.geminiThinkingBudget },
+    abortSignal: signal,
+  },
+});
+
 /**
  * Plan writer over the Gemini client: structured JSON output, explicit safety thresholds and one
- * retry on a malformed reply or, after a short pause, on a busy model.
+ * retry on a malformed reply or, after a jittered pause, on a busy model.
  */
 export const createPlanWriter = (
   client: ModelClient,
-  { clock = systemClock, logger = defaultLogger, sleep = wait }: PlanWriterOptions = {},
+  {
+    clock = systemClock,
+    logger = defaultLogger,
+    model = API.geminiModel,
+    sleep = wait,
+    random = Math.random,
+  }: PlanWriterOptions = {},
 ): PlanWriter => {
   const call = async (
     operation: Operation,
@@ -61,20 +103,9 @@ export const createPlanWriter = (
     { context, attempt }: { context: GenerationContext; attempt: number },
   ): Promise<PlanContent> => {
     const startedAt = clock().getTime();
-    const response = await client.models.generateContent({
-      model: API.geminiModel,
-      contents: prompt.user,
-      config: {
-        systemInstruction: prompt.system,
-        responseMimeType: "application/json",
-        responseJsonSchema: RESPONSE_JSON_SCHEMA,
-        safetySettings: SAFETY_SETTINGS,
-        temperature: API.geminiTemperature[operation],
-        maxOutputTokens: API.geminiMaxOutputTokens,
-        thinkingConfig: { thinkingBudget: API.geminiThinkingBudget },
-        abortSignal: context.signal,
-      },
-    });
+    const response = await client.models.generateContent(
+      requestFor(model, { operation, prompt, signal: context.signal }),
+    );
     logger.info("model call", {
       correlationId: context.correlationId,
       operation,
@@ -91,13 +122,18 @@ export const createPlanWriter = (
         return await call(operation, prompt, { context, attempt });
       } catch (error) {
         const failure = toGenerationError(error);
+        const delayMs = retryDelay(failure, random);
         const canRetry = attempt <= API.geminiRetries && !context.signal.aborted;
-        if (!RETRYABLE.has(failure.code) || !canRetry) {
+        if (delayMs === undefined || !canRetry) {
           throw failure;
         }
-        if (failure.code === "busy") {
-          logger.info("model busy, retrying", { correlationId: context.correlationId, attempt });
-          await sleep(API.geminiBusyRetryDelayMs);
+        if (delayMs > 0) {
+          logger.info("model busy, retrying", {
+            correlationId: context.correlationId,
+            attempt,
+            delayMs,
+          });
+          await sleep(delayMs);
         }
       }
     }

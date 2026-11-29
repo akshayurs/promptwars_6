@@ -42,13 +42,30 @@ describe("parseGenerated", () => {
     expect(codeOf(() => parseGenerated(reply(text)))).toBe("malformed");
   });
 
-  it("treats blocked prompts and early stops as upstream failures", () => {
+  it("treats a blocked prompt as an upstream failure", () => {
     const blocked = Object.assign(reply("{}"), {
       promptFeedback: { blockReason: BlockedReason.SAFETY },
     });
     expect(codeOf(() => parseGenerated(blocked))).toBe("upstream");
+  });
+
+  it("treats a reply cut short as an upstream failure", () => {
     const cut = reply("{}", { candidates: [{ finishReason: FinishReason.MAX_TOKENS }] });
     expect(codeOf(() => parseGenerated(cut))).toBe("upstream");
+  });
+
+  it("drops links the model wrote despite the prompt", () => {
+    const content = makeContent();
+    const withLinks = {
+      ...content,
+      headline: `See https://evil.example/x?y=1 and www.spam.test now`,
+      routine: content.routine.map((item, index) =>
+        index === 0 ? { ...item, why: `${item.why} http://a.test` } : item,
+      ),
+    };
+    const parsed = parseGenerated(reply(JSON.stringify(withLinks)));
+    expect(parsed.headline).toBe("See and now");
+    expect(parsed.routine[0]?.why).toBe(content.routine[0]?.why);
   });
 });
 
@@ -58,19 +75,37 @@ describe("toGenerationError", () => {
     expect(toGenerationError(error)).toBe(error);
   });
 
-  it("maps aborts, busy statuses, other API errors and unknown failures", () => {
-    expect(toGenerationError(Object.assign(new Error("x"), { name: "AbortError" })).code).toBe(
-      "timeout",
-    );
-    expect(toGenerationError(new ApiError({ message: "busy", status: 503 }))).toMatchObject({
+  it("maps an abort to a timeout", () => {
+    const abort = Object.assign(new Error("x"), { name: "AbortError" });
+    expect(toGenerationError(abort).code).toBe("timeout");
+  });
+
+  it.each([429, 503])("maps API status %d to busy", (status) => {
+    expect(toGenerationError(new ApiError({ message: "busy", status }))).toMatchObject({
       code: "busy",
-      upstreamStatus: 503,
+      upstreamStatus: status,
+      retryAfterMs: undefined,
     });
-    expect(toGenerationError(new ApiError({ message: "quota", status: 429 })).code).toBe("busy");
+  });
+
+  it("reads the retry delay Gemini sends with a busy answer", () => {
+    const message = JSON.stringify({
+      error: {
+        code: 429,
+        details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "1.2s" }],
+      },
+    });
+    expect(toGenerationError(new ApiError({ message, status: 429 })).retryAfterMs).toBe(1_200);
+  });
+
+  it("maps other API statuses to upstream failures", () => {
     expect(toGenerationError(new ApiError({ message: "bad", status: 400 }))).toMatchObject({
       code: "upstream",
       upstreamStatus: 400,
     });
+  });
+
+  it("maps unknown failures to upstream failures", () => {
     expect(toGenerationError("boom").code).toBe("upstream");
   });
 });

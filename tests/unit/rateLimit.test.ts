@@ -2,14 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { createRateLimiter } from "@/lib/rateLimit";
 
-const setup = (capacity = 3, refillPerSecond = 1, maxKeys?: number) => {
+const setup = (capacity = 3, refillPerSecond = 1, maxKeys = 10_000) => {
   let time = 1_000_000;
-  const limiter = createRateLimiter({
-    capacity,
-    refillPerSecond,
-    now: () => time,
-    ...(maxKeys === undefined ? {} : { maxKeys }),
-  });
+  const limiter = createRateLimiter({ capacity, refillPerSecond, maxKeys, now: () => time });
   return {
     limiter,
     advance: (ms: number) => {
@@ -131,7 +126,7 @@ describe("createRateLimiter", () => {
   });
 
   it("uses the real clock by default", () => {
-    const limiter = createRateLimiter({ capacity: 1, refillPerSecond: 0.001 });
+    const limiter = createRateLimiter({ capacity: 1, refillPerSecond: 0.001, maxKeys: 10 });
     expect(limiter.consume("x").allowed).toBe(true);
     expect(limiter.consume("x").allowed).toBe(false);
   });

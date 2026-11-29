@@ -10,7 +10,10 @@ const defaultSink: Sink = (line) => {
 
 export type Logger = Record<Level, (message: string, fields?: Fields) => void>;
 
-/** Structured JSON-lines logger; fields must never carry request bodies, plans or prompts. */
+/**
+ * Structured JSON-lines logger; fields must never carry request bodies, plans or prompts.
+ * @internal Exported so tests can capture or silence log lines; the app uses `logger`.
+ */
 export const createLogger = (
   sink: Sink = defaultSink,
   now: () => Date = () => new Date(),

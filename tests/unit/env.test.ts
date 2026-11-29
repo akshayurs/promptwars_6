@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { readEnv } from "@/lib/env";
+import { API } from "@/lib/constants";
+import { readEnv, readSettings } from "@/lib/env";
 
 describe("readEnv", () => {
   it("throws mentioning GEMINI_API_KEY when missing", () => {
@@ -26,5 +27,61 @@ describe("readEnv", () => {
   it("reads process.env by default", () => {
     vi.stubEnv("GEMINI_API_KEY", "fake-from-process");
     expect(readEnv().GEMINI_API_KEY).toBe("fake-from-process");
+  });
+});
+
+describe("readSettings", () => {
+  it("defaults to the built-in model, untrusted proxy headers and the daily budget", () => {
+    expect(readSettings({})).toEqual({
+      geminiModel: API.geminiModel,
+      trustProxyHeaders: false,
+      trustPlatformHeader: false,
+      dailyModelBudget: API.dailyModelBudget,
+    });
+  });
+
+  it("treats blank variables as unset", () => {
+    const blank = { GEMINI_MODEL: " ", TRUST_PROXY_HEADERS: "", DAILY_MODEL_BUDGET: "" };
+    expect(readSettings(blank)).toEqual(readSettings({}));
+  });
+
+  it("reads overrides for the model, proxy trust and budget", () => {
+    expect(
+      readSettings({
+        GEMINI_MODEL: " gemini-2.5-flash-lite ",
+        TRUST_PROXY_HEADERS: "true",
+        DAILY_MODEL_BUDGET: "50",
+      }),
+    ).toMatchObject({
+      geminiModel: "gemini-2.5-flash-lite",
+      trustProxyHeaders: true,
+      dailyModelBudget: 50,
+    });
+  });
+
+  it("allows a zero budget as a kill switch", () => {
+    expect(readSettings({ DAILY_MODEL_BUDGET: "0" }).dailyModelBudget).toBe(0);
+  });
+
+  it("trusts the platform client-address header only on Vercel", () => {
+    expect(readSettings({ VERCEL: "1" }).trustPlatformHeader).toBe(true);
+    expect(readSettings({ VERCEL: "0" }).trustPlatformHeader).toBe(false);
+  });
+
+  it.each([
+    ["GEMINI_MODEL", "../models/evil"],
+    ["GEMINI_MODEL", "m".repeat(API.maxModelIdChars + 1)],
+    ["TRUST_PROXY_HEADERS", "yes"],
+    ["DAILY_MODEL_BUDGET", "-1"],
+    ["DAILY_MODEL_BUDGET", "1.5"],
+    ["DAILY_MODEL_BUDGET", String(API.maxDailyModelBudget + 1)],
+  ])("rejects %s=%s naming the variable but never the value", (name, value) => {
+    expect(() => readSettings({ [name]: value })).toThrow(`Invalid configuration: check ${name}.`);
+    expect(() => readSettings({ [name]: value })).not.toThrow(value);
+  });
+
+  it("reads process.env by default", () => {
+    vi.stubEnv("DAILY_MODEL_BUDGET", "7");
+    expect(readSettings().dailyModelBudget).toBe(7);
   });
 });

@@ -1,4 +1,4 @@
-import { addressKey } from "@/lib/clientAddress";
+import { lastForwardedHop, nonEmpty } from "@/lib/clientAddress";
 
 export type RejectionReason =
   | "cross_site"
@@ -8,7 +8,9 @@ export type RejectionReason =
   | "body_too_large"
   | "invalid_utf8"
   | "invalid_json"
-  | "validation_failed";
+  | "validation_failed"
+  | "at_capacity"
+  | "budget_exhausted";
 
 type BodyFailure = {
   ok: false;
@@ -46,7 +48,8 @@ const concat = (chunks: readonly Uint8Array[], total: number): Uint8Array => {
   return bytes;
 };
 
-const readCapped = async (
+/** Reads a byte stream, giving up (and cancelling it) once it exceeds `maxBytes`. */
+export const readCapped = async (
   body: ReadableStream<Uint8Array> | null,
   maxBytes: number,
 ): Promise<Uint8Array | null> => {
@@ -113,30 +116,6 @@ export const readJsonBody = async (
   }
   const bytes = await readCapped(request.body, maxBytes);
   return bytes === null ? TOO_LARGE : decodeJson(bytes);
-};
-
-const nonEmpty = (value: string | null | undefined): string | undefined => {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
-};
-
-// The right-most hop is the one appended by our trusted proxy; earlier entries are client-supplied.
-const lastForwardedHop = (header: string | null): string | undefined =>
-  header
-    ?.split(",")
-    .map((hop) => hop.trim())
-    .filter((hop) => hop.length > 0)
-    .at(-1);
-
-/**
- * Rate-limit key for the caller: the proxy-appended forwarded hop, then x-real-ip, with IPv6
- * addresses reduced to their /64 network.
- */
-export const clientKey = (request: Request): string => {
-  const address =
-    lastForwardedHop(request.headers.get("x-forwarded-for")) ??
-    nonEmpty(request.headers.get("x-real-ip"));
-  return address === undefined ? "anonymous" : addressKey(address);
 };
 
 const ALLOWED_FETCH_SITES: ReadonlySet<string> = new Set(["same-origin", "none"]);

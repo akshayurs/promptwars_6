@@ -74,20 +74,31 @@ export const API = {
   modelRateLimit: { capacity: 10, refillPerSecond: 0.2, maxKeys: 10_000 },
   dataRateLimit: { capacity: 30, refillPerSecond: 1, maxKeys: 10_000 },
   cspReportRateLimit: { capacity: 20, refillPerSecond: 0.5, maxKeys: 10_000 },
-  rateLimit: { maxKeys: 10_000 },
   rateLimitSweepIntervalMs: 1_000,
   ipv6KeyPrefixBits: 64,
   maxInFlightPerClient: 2,
   inFlightRetryAfterSeconds: 10,
   busyRetryAfterSeconds: 5,
+  /** Process-wide cap on model generations running at once. */
+  maxConcurrentGenerations: 8,
+  /** Process-wide model requests per UTC day; DAILY_MODEL_BUDGET overrides it (0 turns them off). */
+  dailyModelBudget: 2_000,
+  maxDailyModelBudget: 1_000_000,
   geminiModel: "gemini-2.5-flash",
+  maxModelIdChars: 64,
   geminiMaxOutputTokens: 12_288,
   geminiThinkingBudget: 512,
   geminiTemperature: { generate: 0.6, refine: 0.3 },
   /** One more attempt after a malformed reply or a busy (429/503) answer. */
   geminiRetries: 1,
   geminiBusyRetryDelayMs: 1_500,
+  /** A busy model asking for a longer pause than this is not retried within the request. */
+  geminiMaxBusyRetryDelayMs: 5_000,
+  /** Share of a retry delay that is randomised so concurrent retries spread out. */
+  retryJitterRatio: 0.5,
   geminiBusyStatuses: [429, 503],
+  /** Random suffix on prompt data-block tags, so user text cannot guess the closing tag. */
+  promptBoundaryChars: 12,
 } as const;
 
 export const OPEN_METEO = {
@@ -96,9 +107,12 @@ export const OPEN_METEO = {
   forecastUrl: "https://api.open-meteo.com/v1/forecast",
   timeoutMs: 8_000,
   retries: 1,
+  retryDelayMs: 300,
   forecastDays: 2,
   cacheTtlMs: 15 * 60_000,
   cacheMaxEntries: 500,
+  placeCacheTtlMs: 24 * 60 * 60_000,
+  placeCacheMaxEntries: 1_000,
   attribution: "Open-Meteo (CAMS air quality, weather models)",
 } as const;
 
@@ -107,6 +121,14 @@ export const WHO_GUIDELINES = { pm25: 15, pm10: 45, no2: 25, o3: 100, co: 4_000 
 
 /** Calm wind and a shallow mixing layer trap smog near the ground (winter inversion). */
 export const STAGNATION = { maxWindKmh: 7, maxBoundaryLayerM: 500 } as const;
+
+/** Local hours [start, end) behind each usual outdoor-exercise choice in the intake. */
+export const EXERCISE_HOURS = {
+  "early-morning": [5, 8],
+  morning: [8, 12],
+  afternoon: [12, 17],
+  evening: [17, 21],
+} as const;
 
 export const FORECAST = {
   horizonHours: 24,
@@ -130,8 +152,9 @@ export const PURIFIER = {
 export const WEEKS_PER_YEAR = 52;
 export const PERCENT = 100;
 export const SECOND_MS = 1_000;
-export const DAY_MS = 86_400_000;
-export const ISO_DATE_LENGTH = 10;
+export const DAY_MS = 24 * 60 * 60 * SECOND_MS;
+/** 128-bit CSP nonces. */
+export const CSP_NONCE_BYTES = 16;
 
 export const WORKSPACE_VERSION = 1;
 export const STORAGE_KEY = `clearair.workspace.v${String(WORKSPACE_VERSION)}`;

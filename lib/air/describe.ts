@@ -1,4 +1,6 @@
 import { FORECAST, PERCENT, STAGNATION, WHO_GUIDELINES } from "@/lib/constants";
+import { clockAtHour, clockOf, formatRange, hourOf, hourOfClock } from "@/lib/localTime";
+import { oneDecimal } from "@/lib/math";
 import type { AirSnapshot, CurrentAir, HourlyAir } from "@/lib/schema/air";
 
 export type Pollutant = keyof typeof WHO_GUIDELINES;
@@ -15,11 +17,17 @@ const POLLUTANTS = Object.keys(WHO_GUIDELINES) as Pollutant[];
 
 export type AirWindow = { start: string; end: string; averagePm25: number };
 
+/** "13:00–15:00" for a window. */
+export const windowRange = ({ start, end }: AirWindow): string => formatRange(start, end);
+
 /** How many times the WHO guideline a concentration is, to one decimal. */
 export const guidelineMultiple = (value: number, pollutant: Pollutant): number =>
-  Math.round((value / WHO_GUIDELINES[pollutant]) * 10) / 10;
+  oneDecimal(value / WHO_GUIDELINES[pollutant]);
 
-/** The pollutant furthest above its WHO guideline right now. */
+/**
+ * The pollutant furthest above its WHO guideline right now.
+ * @internal Exported for focused tests; the app reaches it through `summarizeAir`.
+ */
 export const dominantPollutant = (current: CurrentAir): Pollutant =>
   POLLUTANTS.reduce<Pollutant>(
     (worst, pollutant) =>
@@ -29,16 +37,14 @@ export const dominantPollutant = (current: CurrentAir): Pollutant =>
     "pm25",
   );
 
-/** Calm wind with a shallow mixing layer: winter inversion conditions that trap smog. */
+/**
+ * Calm wind with a shallow mixing layer: winter inversion conditions that trap smog.
+ * @internal Exported for focused tests; the app reaches it through `summarizeAir`.
+ */
 export const isStagnant = ({ windKmh, boundaryLayerM }: CurrentAir): boolean =>
   windKmh !== null &&
   windKmh <= STAGNATION.maxWindKmh &&
   (boundaryLayerM === null || boundaryLayerM <= STAGNATION.maxBoundaryLayerM);
-
-const hourOf = (localTime: string): number => Number(localTime.slice(11, 13));
-
-/** HH:MM part of a local YYYY-MM-DDTHH:MM time. */
-export const clockOf = (localTime: string): string => localTime.slice(11, 16);
 
 const isActiveHour = (point: HourlyAir): boolean => {
   const hour = hourOf(point.time);
@@ -55,12 +61,15 @@ const windowsOf = (hourly: readonly HourlyAir[]): AirWindow[] =>
     if (span.length < FORECAST.windowHours || last === undefined || !isActiveHour(point)) {
       return [];
     }
-    const end = `${String(hourOf(last.time) + 1).padStart(2, "0")}:00`;
+    const end = clockAtHour(hourOf(last.time) + 1);
     const averagePm25 = Math.round(average(span.map((hour) => hour.pm25)));
     return [{ start: clockOf(point.time), end, averagePm25 }];
   });
 
-/** Cleanest and smokiest daytime windows in the forecast, or null without enough daytime data. */
+/**
+ * Cleanest and smokiest daytime windows in the forecast, or null without enough daytime data.
+ * @internal Exported for focused tests; the app reaches it through `summarizeAir`.
+ */
 export const outdoorWindows = (
   hourly: readonly HourlyAir[],
 ): { cleanest: AirWindow; worst: AirWindow } | null => {
@@ -80,7 +89,7 @@ export const outdoorWindows = (
 
 /** Forecast PM2.5 for the hour containing an HH:MM time, or null when the forecast lacks it. */
 export const pm25At = (clock: string, hourly: readonly HourlyAir[]): number | null =>
-  hourly.find((point) => clockOf(point.time).slice(0, 2) === clock.slice(0, 2))?.pm25 ?? null;
+  hourly.find((point) => hourOf(point.time) === hourOfClock(clock))?.pm25 ?? null;
 
 /** Highest daytime PM2.5 in the forecast, the reference for exposure comparisons. */
 export const peakDaytimePm25 = (hourly: readonly HourlyAir[]): number | null => {
