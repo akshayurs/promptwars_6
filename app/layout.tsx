@@ -1,0 +1,87 @@
+import type { Metadata, Viewport } from "next";
+import { Geist } from "next/font/google";
+import Link from "next/link";
+import { connection } from "next/server";
+import type { ReactElement, ReactNode } from "react";
+
+import { NavLink } from "@/components/NavLink";
+import { LogoMark } from "@/components/ui/Icons";
+import { THEME_COLORS } from "@/lib/constants";
+import { PAGE_TITLES } from "@/lib/messages";
+
+import "./globals.css";
+
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  title: { default: "ClearAir", template: "%s · ClearAir" },
+  description:
+    "Clean-air assistant for families and communities facing winter smog: live local air quality, low-emission daily routines, indoor air fixes and sustainable swaps with their impact explained.",
+  applicationName: "ClearAir",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLORS.dark },
+  ],
+};
+
+const navLinks = [
+  { href: "/", label: PAGE_TITLES.home },
+  { href: "/plan", label: PAGE_TITLES.workspace },
+  { href: "/plan/summary", label: PAGE_TITLES.summary },
+] as const;
+
+export default async function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>): Promise<ReactElement> {
+  // Nonce-based CSP needs request-time rendering.
+  await connection();
+  return (
+    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface-raised focus:px-4 focus:py-2 focus:font-medium focus:shadow-card"
+        >
+          Skip to main content
+        </a>
+        <header className="print-hidden z-40 border-b border-line bg-surface-raised/85 backdrop-blur-md sticky-header:sticky sticky-header:top-0">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+            <Link
+              href="/"
+              className="flex min-h-11 items-center gap-2.5 rounded-lg text-lg font-semibold tracking-tight text-ink"
+            >
+              <LogoMark />
+              ClearAir
+            </Link>
+            <nav aria-label="Primary">
+              <ul className="flex flex-wrap gap-1 text-sm">
+                {navLinks.map((link) => (
+                  <li key={link.href}>
+                    <NavLink href={link.href}>{link.label}</NavLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+        </header>
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 focus:outline-none sm:py-12"
+        >
+          {children}
+        </main>
+        <footer className="print-hidden border-t border-line px-4 py-6 text-center text-sm text-ink-muted">
+          Live air data from Open-Meteo (CAMS). Plans are written by Gemini and stored only in this
+          browser. Not medical advice.
+        </footer>
+      </body>
+    </html>
+  );
+}
