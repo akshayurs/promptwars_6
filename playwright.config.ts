@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+process.env.TZ = "UTC";
+
 const PORT = 3100;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
@@ -8,11 +10,23 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
-  reporter: [["list"], ["html", { open: "never" }]],
+  outputDir: "test-results/playwright",
+  reporter: process.env.CI
+    ? [
+        ["github"],
+        ["junit", { outputFile: "test-results/e2e-junit.xml" }],
+        ["html", { open: "never" }],
+      ]
+    : [["list"], ["html", { open: "never" }]],
   use: { baseURL: BASE_URL, timezoneId: "UTC", trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // Other engines run in CI (browsers installed there); locally set E2E_ALL_BROWSERS=1 after
+    // `npx playwright install firefox`.
+    ...(process.env.CI || process.env.E2E_ALL_BROWSERS
+      ? [{ name: "firefox", use: { ...devices["Desktop Firefox"] } }]
+      : []),
   ],
   webServer: {
     command: `npm run build && npx next start -p ${PORT}`,

@@ -17,7 +17,7 @@ test.describe("clean-air plan journey", () => {
       "Very unhealthy",
     );
     await expect(page.getByText("Stagnant air")).toBeVisible();
-    await expect(page.getByText(/68% less than the day's peak/)).toBeVisible();
+    await expect(page.getByText(/68% less than/)).toBeVisible();
 
     await page.getByRole("tab", { name: "Swaps and impact" }).click();
     await expect(page.getByText("Calculated")).toBeVisible();

@@ -4,27 +4,30 @@ import { truncateAtWord } from "@/lib/text";
 
 describe("truncateAtWord", () => {
   it("returns text at or under the limit unchanged", () => {
-    expect(truncateAtWord("Warm lighting", 20)).toBe("Warm lighting");
-    expect(truncateAtWord("exactly ten", 11)).toBe("exactly ten");
+    expect(truncateAtWord("Run the purifier", 20)).toBe("Run the purifier");
+    expect(truncateAtWord("seal gaps", 9)).toBe("seal gaps");
   });
 
   it("cuts at the last whole word and appends an ellipsis within the limit", () => {
-    const text = "Covers the venue and catering for every event including all evening functions";
+    const text =
+      "Keep windows shut during the evening smog peak and run the purifier on high all night";
     const result = truncateAtWord(text, 60);
-    expect(result).toBe("Covers the venue and catering for every event including all…");
+    expect(result).toBe("Keep windows shut during the evening smog peak and run the…");
     expect(result.length).toBeLessThanOrEqual(60);
   });
 
   it("keeps a word that ends exactly at the cut", () => {
-    expect(truncateAtWord("Book the venue early please", 15)).toBe("Book the venue…");
+    expect(truncateAtWord("Seal the door gaps before dusk", 17)).toBe("Seal the door…");
   });
 
   it("drops trailing punctuation before the ellipsis", () => {
-    expect(truncateAtWord("Florals, lighting, drapes and more", 20)).toBe("Florals, lighting…");
+    expect(truncateAtWord("Masks, windows, purifier and more", 20)).toBe("Masks, windows…");
   });
 
   it("treats line breaks as word boundaries", () => {
-    expect(truncateAtWord("Book the venue\nthen the caterer", 17)).toBe("Book the venue…");
+    expect(truncateAtWord("Close the windows\nthen start the purifier", 21)).toBe(
+      "Close the windows…",
+    );
   });
 
   it("falls back to a hard cut when the last break would drop too much text", () => {

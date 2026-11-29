@@ -26,4 +26,14 @@ than in a public issue.
 ## Dependencies
 
 Pinned versions with a committed lockfile; Dependabot, CodeQL and dependency review run in CI
-(`.github/`). `npm audit --omit=dev` is part of the CI gate.
+(`.github/`). CI installs with `npm ci --ignore-scripts`, verifies registry signatures
+(`npm audit signatures`) and fails on any moderate-or-higher `npm audit` finding, development
+dependencies included. A scoped `overrides` entry in `package.json` pins a patched `minimatch` for
+`eslint-plugin-sonarjs`.
+
+## Deployment notes
+
+- Rate limits are per server instance (in memory). Behind a shared proxy, set
+  `TRUST_PROXY_HEADERS=true` only if that proxy overwrites `X-Forwarded-For`; otherwise leave it unset
+  so a client cannot choose its own rate-limit bucket. See [docs/DECISIONS.md](docs/DECISIONS.md).
+- There is no CAPTCHA by design; set a spend cap on the Gemini key.

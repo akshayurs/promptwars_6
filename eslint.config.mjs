@@ -1,9 +1,13 @@
 import { defineConfig, globalIgnores } from "eslint/config";
+import vitest from "@vitest/eslint-plugin";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import prettier from "eslint-config-prettier";
+import jestDom from "eslint-plugin-jest-dom";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import playwright from "eslint-plugin-playwright";
 import sonarjs from "eslint-plugin-sonarjs";
+import testingLibrary from "eslint-plugin-testing-library";
 import tseslint from "typescript-eslint";
 
 const MAX_COGNITIVE_COMPLEXITY = 10;
@@ -64,6 +68,39 @@ export default defineConfig([
       "sonarjs/no-nested-functions": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
       "@typescript-eslint/unbound-method": "off",
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+    },
+  },
+  {
+    ...vitest.configs.recommended,
+    files: ["tests/unit/**", "tests/api/**", "tests/components/**", "tests/*.ts"],
+    rules: { ...vitest.configs.recommended.rules, "vitest/no-conditional-expect": "off" },
+  },
+  {
+    ...testingLibrary.configs["flat/react"],
+    files: ["tests/components/**/*.{ts,tsx}"],
+    rules: {
+      ...testingLibrary.configs["flat/react"].rules,
+      "testing-library/no-node-access": "off",
+      "testing-library/no-container": "off",
+      "testing-library/no-unnecessary-act": "off",
+      "testing-library/prefer-presence-queries": "off",
+      "testing-library/render-result-naming-convention": "off",
+    },
+  },
+  {
+    ...jestDom.configs["flat/recommended"],
+    files: ["tests/components/**/*.{ts,tsx}"],
+  },
+  {
+    ...playwright.configs["flat/recommended"],
+    files: ["tests/e2e/**/*.ts"],
+    rules: {
+      ...playwright.configs["flat/recommended"].rules,
+      "playwright/expect-expect": [
+        "error",
+        { assertFunctionNames: ["expect", "expectNoViolations"] },
+      ],
     },
   },
   {

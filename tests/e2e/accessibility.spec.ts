@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, makeWorkspace, mockApi, seedWorkspace, test } from "./fixtures";
+import { expect, failApi, makeWorkspace, mockApi, seedWorkspace, test } from "./fixtures";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"];
 const TABS = ["Today's routine", "Indoor air", "Swaps and impact", "Health", "Community"] as const;
@@ -50,8 +50,41 @@ test.describe("accessibility", () => {
     await expectNoViolations(page);
   });
 
-  test("not found page", async ({ page }) => {
+  test("not found page", async ({ page, guard }) => {
+    guard.allow(/404/);
     await page.goto("/missing-page");
     await expectNoViolations(page);
   });
+
+  test("refine failure message", async ({ page, guard }) => {
+    guard.allow(/504/);
+    await mockApi(page);
+    await failApi(page, {
+      path: "/api/refine",
+      status: 504,
+      error: "The planner took too long. Try again.",
+    });
+    await seedWorkspace(page, makeWorkspace());
+    await page.goto("/plan");
+    await page.getByLabel(/What changed/).fill("I must drive on Tuesdays");
+    await page.getByRole("button", { name: "Update plan" }).click();
+    await expect(page.getByText("The planner took too long. Try again.")).toBeVisible();
+    await expectNoViolations(page);
+  });
+
+  const ADAPTATIONS = [
+    ["dark colour scheme", { colorScheme: "dark" }],
+    ["forced colours", { forcedColors: "active" }],
+  ] as const;
+
+  for (const [name, media] of ADAPTATIONS) {
+    test(`intake, plan and summary pass axe in ${name}`, async ({ page }) => {
+      await seedWorkspace(page, makeWorkspace());
+      await page.emulateMedia(media);
+      for (const path of ["/", "/plan", "/plan/summary"]) {
+        await page.goto(path);
+        await expectNoViolations(page);
+      }
+    });
+  }
 });

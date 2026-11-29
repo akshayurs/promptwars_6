@@ -6,7 +6,7 @@ how your household lives (who is at home, heating, cooking fuel, trips, outdoor 
 Gemini for a plan for the next 24 hours:
 
 - a **low-emission, low-exposure daily routine** timed around the forecast's cleanest hours;
-- **indoor air-quality fixes** that suit your home and budget, plus a purifier sizing helper;
+- **indoor air-quality fixes** that suit your home, plus a purifier sizing helper;
 - **sustainable alternatives** to your current habits, each with its CO₂e effect;
 - **health guidance** only for the vulnerable groups actually in your household;
 - **community actions** neighbours, schools and resident groups can take together;
@@ -51,7 +51,8 @@ localStorage (versioned, validated on read)
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/IMPACT_METHODOLOGY.md](docs/IMPACT_METHODOLOGY.md), [SECURITY.md](SECURITY.md),
-[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md), [docs/TESTING.md](docs/TESTING.md).
+[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md), [docs/TESTING.md](docs/TESTING.md),
+[docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Stack
 
@@ -63,29 +64,33 @@ React Testing Library, Playwright + axe-core. Node ≥ 22.12.
 
 ```bash
 npm ci
-cp .env.example .env.local   # then set GEMINI_API_KEY
+# create .env.local containing GEMINI_API_KEY=<your key> (copy .env.example if the repo has one)
 npm run dev                  # http://localhost:3000
 ```
 
-| Variable         | Required | Purpose                                                    |
-| ---------------- | -------- | ---------------------------------------------------------- |
-| `GEMINI_API_KEY` | yes      | Server-side Gemini key; validated at startup, never logged |
+| Variable              | Required | Purpose                                                                                                                                       |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY`      | yes      | Server-side Gemini key; validated at startup, never logged                                                                                    |
+| `GEMINI_MODEL`        | no       | Overrides the default Gemini model id (`gemini-2.5-flash`)                                                                                    |
+| `DAILY_MODEL_BUDGET`  | no       | Model requests allowed per UTC day across the process (default 2000; `0` turns plan generation off)                                           |
+| `TRUST_PROXY_HEADERS` | no       | Set to `true` only behind your own reverse proxy: rate limits then key on `X-Forwarded-For`. Unset, forwarded headers are ignored (spoofable) |
 
-Open-Meteo needs no key.
+Open-Meteo needs no key. Never commit `.env.local`.
 
 ## Scripts
 
-| Script              | What it does                                                                  |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `npm run dev`       | Development server                                                            |
-| `npm run build`     | Production build                                                              |
-| `npm run lint`      | ESLint (typescript-eslint strict, sonarjs, jsx-a11y strict), zero warnings    |
-| `npm run format`    | Prettier check                                                                |
-| `npm run typecheck` | `tsc` for app and tests                                                       |
-| `npm run test`      | Vitest unit, API and component tests with coverage thresholds                 |
-| `npm run test:e2e`  | Playwright (desktop + mobile) with axe-core scans; network to `/api/*` mocked |
-| `npm run knip`      | Unused files, exports and dependencies                                        |
-| `npm run check`     | Everything above except e2e                                                   |
+| Script              | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `npm run dev`       | Development server                                                          |
+| `npm run build`     | Production build                                                            |
+| `npm run lint`      | ESLint (typescript-eslint strict, sonarjs, jsx-a11y strict), zero warnings  |
+| `npm run format`    | Prettier check                                                              |
+| `npm run typecheck` | `tsc` for app and tests                                                     |
+| `npm run test`      | Vitest unit, API and component tests with coverage thresholds               |
+| `npm run test:e2e`  | Playwright (desktop + mobile; Firefox in CI) with axe-core; `/api/*` mocked |
+| `npm run knip`      | Unused files, exports and dependencies (tests count as usage)               |
+| `npm run knip:prod` | Same, production code only: exports used just by tests are reported         |
+| `npm run check`     | Everything above except e2e                                                 |
 
 ## Project layout
 
@@ -105,14 +110,28 @@ tests/               unit, api, components, e2e
 
 - Precise coordinates never leave the browser: device location and geocoded places are rounded to
   two decimals (about 1 km).
+- Your household details and any free-text notes are sent to Google's Gemini API to write the plan;
+  do not enter anything you would not share with that service. The precise place is never sent.
 - Nothing is stored on the server. The plan, intake and commitments live in `localStorage` under
   `clearair.workspace.v1`; the summary page clears it.
 - Logs carry correlation ids, status codes and token counts only, never request bodies or prompts.
+
+## Verification and demo evidence
+
+- Gates: lint, Prettier, typecheck, Vitest with 100% coverage thresholds, knip (all and production
+  only), Playwright with axe-core. Details in [docs/TESTING.md](docs/TESTING.md).
+- A real run against live services (no mocks): Delhi, Open-Meteo reported US AQI 227 (very
+  unhealthy), and Gemini 2.5 Flash returned a complete, schema-valid plan in about 30 seconds. The
+  e2e suite uses fixtures so it stays deterministic; this live run was done by hand in the dev server.
+- No deployed URL is published yet; run it locally with a Gemini key to see a plan for your area.
 
 ## Limitations
 
 - Air data is modelled (CAMS via Open-Meteo, ~10–45 km grid), not a street-level sensor reading.
 - Emission factors are averages; see [docs/IMPACT_METHODOLOGY.md](docs/IMPACT_METHODOLOGY.md).
+- Rate limits are held in memory per server instance, so on a multi-instance host each instance
+  has its own budget; see [docs/DECISIONS.md](docs/DECISIONS.md) for the scaling path.
+- English only.
 - Health text is general guidance, not medical advice, and says so on screen.
 
 ## License

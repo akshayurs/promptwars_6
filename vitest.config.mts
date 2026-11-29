@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+// Single source of the test timezone: workers inherit it, so local-time bugs cannot hide.
 process.env.TZ = "UTC";
 
 const DOM_TESTS = [
@@ -24,7 +25,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./tests/setup.ts", "./tests/setup.clock.ts"],
     testTimeout: 15_000,
-    env: { TZ: "UTC" },
+    reporters: process.env.CI ? ["default", "github-actions", "junit"] : ["default"],
+    outputFile: { junit: "test-results/vitest-junit.xml" },
     restoreMocks: true,
     unstubGlobals: true,
     unstubEnvs: true,
