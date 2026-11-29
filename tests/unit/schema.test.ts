@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { PlanRequestSchema, RefineRequestSchema } from "@/lib/schema/api";
 import { IntakeSchema } from "@/lib/schema/intake";
-import { LenientPlanContentSchema, PlanContentSchema, PlanSchema } from "@/lib/schema/plan";
+import { LenientPlanContentSchema, PlanSchema } from "@/lib/schema/plan";
 import { StoredWorkspaceSchema } from "@/lib/schema/workspace";
 
 import { makeContent, makeIntake, makePlan, makeWorkspace } from "../fixtures";
@@ -29,21 +29,41 @@ describe("IntakeSchema", () => {
     const intake = makeIntake();
     const result = IntakeSchema.safeParse({
       ...intake,
-      household: { ...intake.household, adults: 0, children: 0, olderAdults: 0 },
+      household: { ...intake.household, adults: 0, children: 0, olderAdults: 0, respiratory: 0 },
     });
     expect(issuePaths(result)).toEqual(["household.adults"]);
+  });
+
+  it("counts conditions and pregnancies only among listed people", () => {
+    const intake = makeIntake();
+    const result = IntakeSchema.safeParse({
+      ...intake,
+      household: {
+        ...intake.household,
+        adults: 1,
+        children: 0,
+        olderAdults: 0,
+        respiratory: 2,
+        pregnant: 2,
+      },
+    });
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      "Count only people already listed in your household",
+      "Pregnant members are counted among the adults",
+    ]);
   });
 
   it("requires distance and days for real trips", () => {
     const intake = makeIntake();
     const result = IntakeSchema.safeParse({
       ...intake,
-      travel: { ...intake.travel, commuteKm: 0, commuteDays: 0, schoolRunKm: 0 },
+      travel: { ...intake.travel, commuteKm: 0, commuteDays: 0, schoolRunKm: 0, schoolRunDays: 0 },
     });
-    expect(issuePaths(result)).toEqual([
-      "travel.commuteKm",
-      "travel.commuteDays",
-      "travel.schoolRunKm",
+    expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+      ["travel.commuteKm", "Enter your commute distance, one way"],
+      ["travel.commuteDays", "Enter how many days a week you commute"],
+      ["travel.schoolRunKm", "Enter the school-run distance, one way"],
+      ["travel.schoolRunDays", "Enter how many days a week you do the school run"],
     ]);
   });
 
@@ -80,7 +100,7 @@ describe("IntakeSchema", () => {
 
 describe("plan schemas", () => {
   it("accepts the fixture content and plan exactly", () => {
-    expect(PlanContentSchema.parse(makeContent())).toEqual(makeContent());
+    expect(LenientPlanContentSchema.parse(makeContent())).toEqual(makeContent());
     expect(PlanSchema.parse(makePlan())).toEqual(makePlan());
   });
 

@@ -1,13 +1,18 @@
 import { EMISSION_FACTORS } from "@/lib/emissionFactors";
 import { WEEKS_PER_YEAR } from "@/lib/constants";
+import { oneDecimal } from "@/lib/math";
 import type { Swap } from "@/lib/schema/plan";
 
 export type SwapImpact =
-  | { kind: "calculated"; kgCo2ePerWeek: number; basis: string }
+  | {
+      kind: "calculated";
+      kgCo2ePerWeek: number;
+      basis: string;
+      /** The old mode puts exhaust into the street and the new one does not. */
+      removesLocalExhaust: boolean;
+    }
   | { kind: "estimated"; kgCo2ePerWeek: number; basis: string }
   | { kind: "none" };
-
-const oneDecimal = (value: number): number => Math.round(value * 10) / 10;
 
 /**
  * CO2e a swap avoids each week: calculated from the factor table for transport swaps, the model's
@@ -22,6 +27,7 @@ export const swapImpact = (swap: Swap): SwapImpact => {
       kind: "calculated",
       kgCo2ePerWeek: oneDecimal((from.kgCo2ePerKm - to.kgCo2ePerKm) * kmPerWeek),
       basis: `${String(kmPerWeek)} km a week: ${from.label} ${String(from.kgCo2ePerKm)} → ${to.label} ${String(to.kgCo2ePerKm)} kg CO2e/km`,
+      removesLocalExhaust: from.localExhaust && !to.localExhaust,
     };
   }
   if (swap.estimatedKgCo2ePerWeek !== undefined) {
@@ -37,34 +43,48 @@ export const swapImpact = (swap: Swap): SwapImpact => {
 export type CommitmentTally = {
   calculatedKgPerWeek: number;
   estimatedKgPerWeek: number;
-  totalKgPerYear: number;
-  petrolCarKmAvoidedPerYear: number;
+  calculatedKgPerYear: number;
+  estimatedKgPerYear: number;
+  /** Petrol-car kilometres with the same CO2e as the calculated yearly figure. */
+  petrolCarKmPerYear: number;
   committedCount: number;
 };
 
-/** Weekly and yearly CO2e avoided by the swaps the household commits to. */
+type CountedKind = "calculated" | "estimated";
+
+const weeklySum = (impacts: readonly SwapImpact[], kind: CountedKind): number =>
+  oneDecimal(
+    impacts.reduce((total, impact) => total + (impact.kind === kind ? impact.kgCo2ePerWeek : 0), 0),
+  );
+
+const perYear = (kgPerWeek: number): number => Math.round(kgPerWeek * WEEKS_PER_YEAR);
+
+/**
+ * CO2e change from the swaps the household commits to. Calculated and AI-estimated figures stay
+ * separate, and a negative figure means the choices add emissions.
+ */
 export const tallyCommitments = (
   swaps: readonly Swap[],
   committed: ReadonlySet<string>,
 ): CommitmentTally => {
   const chosen = swaps.filter((swap) => committed.has(swap.id)).map(swapImpact);
-  const sum = (kind: "calculated" | "estimated"): number =>
-    oneDecimal(
-      chosen.reduce(
-        (total, impact) => total + (impact.kind === kind ? impact.kgCo2ePerWeek : 0),
-        0,
-      ),
-    );
-  const calculatedKgPerWeek = sum("calculated");
-  const estimatedKgPerWeek = sum("estimated");
-  const totalKgPerYear = Math.round((calculatedKgPerWeek + estimatedKgPerWeek) * WEEKS_PER_YEAR);
+  const calculatedKgPerWeek = weeklySum(chosen, "calculated");
+  const estimatedKgPerWeek = weeklySum(chosen, "estimated");
+  const calculatedKgPerYear = perYear(calculatedKgPerWeek);
   return {
     calculatedKgPerWeek,
     estimatedKgPerWeek,
-    totalKgPerYear,
-    petrolCarKmAvoidedPerYear: Math.round(
-      totalKgPerYear / EMISSION_FACTORS["car-petrol"].kgCo2ePerKm,
+    calculatedKgPerYear,
+    estimatedKgPerYear: perYear(estimatedKgPerWeek),
+    petrolCarKmPerYear: Math.round(
+      Math.abs(calculatedKgPerYear) / EMISSION_FACTORS["car-petrol"].kgCo2ePerKm,
     ),
     committedCount: committed.size,
   };
 };
+
+/** Plain wording for a signed CO2e change: positive is avoided, negative is added. */
+export const co2eChange = (kg: number): { amount: number; verb: "avoided" | "added" } => ({
+  amount: Math.abs(kg),
+  verb: kg < 0 ? "added" : "avoided",
+});

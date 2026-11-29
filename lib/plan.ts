@@ -1,20 +1,36 @@
-import { presentGroups } from "@/lib/household";
+import { COST_TIERS } from "@/lib/constants";
+import type { TravelMode } from "@/lib/emissionFactors";
+import { presentGroups, weeklyKmByMode } from "@/lib/household";
 import type { IdFactory } from "@/lib/ids";
 import { sortRoutine } from "@/lib/routine";
-import type { Household } from "@/lib/schema/intake";
+import type { Household, Intake } from "@/lib/schema/intake";
 import type { Plan, PlanContent } from "@/lib/schema/plan";
 
 type Swap = PlanContent["swaps"][number];
 
+type WeeklyKm = ReadonlyMap<TravelMode, number>;
+
+// The app costs a transport swap only for a mode the household really uses, and never for more
+// kilometres than it travels that way; anything else is shown without a figure.
+const checkedTransport = (
+  transport: NonNullable<Swap["transport"]>,
+  weeklyKm: WeeklyKm,
+): Swap["transport"] => {
+  const available = weeklyKm.get(transport.fromMode);
+  if (available === undefined || transport.fromMode === transport.toMode) {
+    return undefined;
+  }
+  return { ...transport, kmPerWeek: Math.min(transport.kmPerWeek, available) };
+};
+
 // A transport swap is costed by the app; any other swap keeps only the model's own estimate.
-const normaliseSwap = ({
-  transport,
-  estimatedKgCo2ePerWeek,
-  estimateBasis,
-  ...rest
-}: Swap): Swap => {
-  if (rest.category === "transport" && transport !== undefined) {
-    return { ...rest, transport };
+const normaliseSwap = (
+  { transport, estimatedKgCo2ePerWeek, estimateBasis, ...rest }: Swap,
+  weeklyKm: WeeklyKm,
+): Swap => {
+  if (rest.category === "transport") {
+    const checked = transport === undefined ? undefined : checkedTransport(transport, weeklyKm);
+    return checked === undefined ? rest : { ...rest, transport: checked };
   }
   if (estimatedKgCo2ePerWeek === undefined) {
     return rest;
@@ -25,6 +41,9 @@ const normaliseSwap = ({
     ...(estimateBasis === undefined ? {} : { estimateBasis }),
   };
 };
+
+const cheapestFirst = (hacks: PlanContent["indoorHacks"]): PlanContent["indoorHacks"] =>
+  [...hacks].sort((left, right) => COST_TIERS.indexOf(left.cost) - COST_TIERS.indexOf(right.cost));
 
 const relevantHealth = (
   health: PlanContent["health"],
@@ -40,15 +59,26 @@ const relevantHealth = (
 };
 
 /**
- * Applies the deterministic guards to model output: routine in time order, health notes only for
- * groups in the household (one each), swap costing fields consistent with the swap category.
+ * Applies the deterministic guards to model output: routine in time order, indoor fixes cheapest
+ * first, health notes only for groups in the household (one each), and swap costing limited to the
+ * household's own trips.
  */
-export const normalisePlan = (content: PlanContent, household: Household): PlanContent => ({
-  ...content,
-  routine: sortRoutine(content.routine),
-  swaps: content.swaps.map(normaliseSwap),
-  health: relevantHealth(content.health, household),
-});
+export const normalisePlan = (content: PlanContent, intake: Intake): PlanContent => {
+  const weeklyKm = weeklyKmByMode(intake.travel);
+  return {
+    ...content,
+    routine: sortRoutine(content.routine),
+    indoorHacks: cheapestFirst(content.indoorHacks),
+    swaps: content.swaps.map((swap) => normaliseSwap(swap, weeklyKm)),
+    health: relevantHealth(content.health, intake.household),
+  };
+};
+
+/** Separates the model's answer to a request from the plan content it revised. */
+export const splitReply = ({
+  reply,
+  ...content
+}: PlanContent): { content: PlanContent; reply: string | undefined } => ({ content, reply });
 
 /** Gives every plan item a fresh id. */
 export const withIds = (content: PlanContent, nextId: IdFactory): Plan => {

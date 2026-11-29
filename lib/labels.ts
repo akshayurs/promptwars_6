@@ -49,6 +49,17 @@ export const EXERCISE_LABELS: Labels<typeof EXERCISE_TIMES> = {
   evening: "Evening (after 5)",
 };
 
+/** How the usual exercise slot reads inside a sentence. */
+export const EXERCISE_SLOT_NAMES: Record<
+  Exclude<(typeof EXERCISE_TIMES)[number], "none">,
+  string
+> = {
+  "early-morning": "early-morning",
+  morning: "morning",
+  afternoon: "afternoon",
+  evening: "evening",
+};
+
 export const GROUP_LABELS: Labels<typeof HOUSEHOLD_GROUPS> = {
   adults: "Adults",
   children: "Children under 12",

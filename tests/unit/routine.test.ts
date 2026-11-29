@@ -4,29 +4,53 @@ import { orderFromNow, routineExposure, sortRoutine } from "@/lib/routine";
 
 import { makeHourly } from "../fixtures";
 
+const none = { hourly: makeHourly(), exerciseTime: "none" } as const;
+
 describe("routineExposure", () => {
-  it("compares an outdoor hour with the day's peak", () => {
-    expect(routineExposure({ time: "13:00", setting: "outdoor" }, makeHourly())).toEqual({
+  it("compares an outdoor hour with the day's smokiest hour when there is no usual outing", () => {
+    expect(routineExposure({ time: "13:00", setting: "outdoor" }, none)).toEqual({
       pm25: 70,
-      peakPm25: 220,
-      lessThanPeakPercent: 68,
+      reference: { pm25: 220, label: "the day's smokiest hour" },
+      lessPercent: 68,
     });
   });
 
-  it("applies to commutes too", () => {
-    expect(
-      routineExposure({ time: "20:10", setting: "commute" }, makeHourly())?.lessThanPeakPercent,
-    ).toBe(0);
+  it("compares with the household's usual outing time when it has one", () => {
+    const exposure = routineExposure(
+      { time: "13:00", setting: "outdoor" },
+      { hourly: makeHourly(), exerciseTime: "early-morning" },
+    );
+    expect(exposure).toEqual({
+      pm25: 70,
+      reference: { pm25: 175, label: "your usual early-morning outing" },
+      lessPercent: 60,
+    });
+  });
+
+  it("falls back to the peak when the usual slot is outside the forecast", () => {
+    const daytime = makeHourly().filter((point) => point.time.slice(11, 13) >= "09");
+    const exposure = routineExposure(
+      { time: "13:00", setting: "commute" },
+      { hourly: daytime, exerciseTime: "early-morning" },
+    );
+    expect(exposure?.reference.label).toBe("the day's smokiest hour");
   });
 
   it("is null for indoor items and hours outside the forecast", () => {
-    expect(routineExposure({ time: "13:00", setting: "indoor" }, makeHourly())).toBeNull();
-    expect(routineExposure({ time: "13:00", setting: "outdoor" }, [])).toBeNull();
+    expect(routineExposure({ time: "13:00", setting: "indoor" }, none)).toBeNull();
+    expect(
+      routineExposure({ time: "13:00", setting: "outdoor" }, { hourly: [], exerciseTime: "none" }),
+    ).toBeNull();
   });
 
   it("is null when the forecast has no daytime hours", () => {
     const night = [{ time: "2029-06-01T02:00", pm25: 100, usAqi: null, windKmh: null }];
-    expect(routineExposure({ time: "02:00", setting: "outdoor" }, night)).toBeNull();
+    expect(
+      routineExposure(
+        { time: "02:00", setting: "outdoor" },
+        { hourly: night, exerciseTime: "none" },
+      ),
+    ).toBeNull();
   });
 });
 

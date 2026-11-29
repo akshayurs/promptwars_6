@@ -92,9 +92,13 @@ const buildPlanContentSchema = (factories: PlanFactories) =>
     swaps: factories.list(swap(factories), LIMITS.swaps),
     health: factories.list(healthNote(factories), { min: 0, max: LIMITS.health.max }),
     community: factories.list(communityAction(factories), LIMITS.community),
+    reply: factories
+      .text(LIMITS.longText)
+      .optional()
+      .describe(
+        "Only when revising a plan: answer the household's request directly in one to three sentences, then name what changed",
+      ),
   });
-
-export const PlanContentSchema = buildPlanContentSchema(strictPlanFactories).strict();
 
 /** Source of the Gemini response JSON schema; must stay free of transforms. */
 export const GeneratedPlanSchema = buildPlanContentSchema(describedPlanFactories);
@@ -119,7 +123,7 @@ export const PlanSchema = z
   })
   .strict();
 
-export type PlanContent = z.infer<typeof PlanContentSchema>;
+export type PlanContent = z.infer<ReturnType<typeof buildPlanContentSchema>>;
 export type Plan = z.infer<typeof PlanSchema>;
 export type RoutineItem = Plan["routine"][number];
 export type IndoorHack = Plan["indoorHacks"][number];

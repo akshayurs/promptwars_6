@@ -20,7 +20,14 @@ export const RefineRequestSchema = z
 
 export const AirRequestSchema = z.object({ place: PlaceSchema }).strict();
 
-export const PlanResponseSchema = z.object({ plan: PlanSchema, air: AirSnapshotSchema }).strict();
+export const PlanResponseSchema = z
+  .object({
+    plan: PlanSchema,
+    air: AirSnapshotSchema,
+    /** The model's direct answer to a refinement request. */
+    reply: z.string().max(LIMITS.longText).optional(),
+  })
+  .strict();
 
 export const PlacesResponseSchema = z.object({ places: z.array(PlaceSchema) }).strict();
 

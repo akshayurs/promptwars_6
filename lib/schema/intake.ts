@@ -38,9 +38,29 @@ const HouseholdSchema = z
     pets: z.boolean(),
   })
   .strict()
-  .refine((household) => household.adults + household.children + household.olderAdults > 0, {
-    message: "Add at least one person to your household",
-    path: ["adults"],
+  .superRefine((household, context) => {
+    const people = household.adults + household.children + household.olderAdults;
+    if (people === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["adults"],
+        message: "Add at least one person to your household",
+      });
+    }
+    if (household.respiratory > people) {
+      context.addIssue({
+        code: "custom",
+        path: ["respiratory"],
+        message: "Count only people already listed in your household",
+      });
+    }
+    if (household.pregnant > household.adults) {
+      context.addIssue({
+        code: "custom",
+        path: ["pregnant"],
+        message: "Pregnant members are counted among the adults",
+      });
+    }
   });
 
 const HomeSchema = z
@@ -53,6 +73,25 @@ const HomeSchema = z
   })
   .strict();
 
+type TripField = "commuteKm" | "commuteDays" | "schoolRunKm" | "schoolRunDays";
+type TripRule = { mode: "commuteMode" | "schoolRunMode"; field: TripField; message: string };
+
+// A trip that happens needs its distance and frequency; one set to "none" needs neither.
+const TRIP_RULES: readonly TripRule[] = [
+  { mode: "commuteMode", field: "commuteKm", message: "Enter your commute distance, one way" },
+  { mode: "commuteMode", field: "commuteDays", message: "Enter how many days a week you commute" },
+  {
+    mode: "schoolRunMode",
+    field: "schoolRunKm",
+    message: "Enter the school-run distance, one way",
+  },
+  {
+    mode: "schoolRunMode",
+    field: "schoolRunDays",
+    message: "Enter how many days a week you do the school run",
+  },
+];
+
 const TravelSchema = z
   .object({
     commuteMode: z.enum(COMMUTE_MODES),
@@ -60,30 +99,15 @@ const TravelSchema = z
     commuteDays: count(LIMITS.daysPerWeek),
     schoolRunMode: z.enum(COMMUTE_MODES),
     schoolRunKm: distance(LIMITS.maxSchoolRunKm).describe("One-way distance"),
+    schoolRunDays: count(LIMITS.daysPerWeek),
     exerciseTime: z.enum(EXERCISE_TIMES),
   })
   .strict()
   .superRefine((travel, context) => {
-    if (travel.commuteMode !== "none" && travel.commuteKm === 0) {
-      context.addIssue({
-        code: "custom",
-        path: ["commuteKm"],
-        message: "Enter the one-way distance",
-      });
-    }
-    if (travel.commuteMode !== "none" && travel.commuteDays === 0) {
-      context.addIssue({
-        code: "custom",
-        path: ["commuteDays"],
-        message: "Enter how many days a week",
-      });
-    }
-    if (travel.schoolRunMode !== "none" && travel.schoolRunKm === 0) {
-      context.addIssue({
-        code: "custom",
-        path: ["schoolRunKm"],
-        message: "Enter the one-way distance",
-      });
+    for (const { mode, field, message } of TRIP_RULES) {
+      if (travel[mode] !== "none" && travel[field] === 0) {
+        context.addIssue({ code: "custom", path: [field], message });
+      }
     }
   });
 

@@ -25,6 +25,16 @@ describe("aqiCategory", () => {
     expect(aqiCategory(Number.NaN).level).toBe("hazardous");
   });
 
+  it("clamps negative readings to the cleanest band", () => {
+    expect(aqiCategory(-1).level).toBe("good");
+    expect(aqiCategory(-500).level).toBe("good");
+    expect(aqiCategory(Number.NEGATIVE_INFINITY).level).toBe("good");
+  });
+
+  it("treats an infinite reading as hazardous", () => {
+    expect(aqiCategory(Number.POSITIVE_INFINITY).level).toBe("hazardous");
+  });
+
   it("lists bands in ascending order with guidance for each", () => {
     const maxima = AQI_CATEGORIES.map((category) => category.max);
     expect([...maxima].sort((a, b) => a - b)).toEqual(maxima);

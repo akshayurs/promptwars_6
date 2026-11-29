@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { TRAVEL_MODES } from "@/lib/constants";
 import { EMISSION_FACTORS } from "@/lib/emissionFactors";
-import { swapImpact, tallyCommitments } from "@/lib/impact";
+import { co2eChange, swapImpact, tallyCommitments } from "@/lib/impact";
 import type { Swap } from "@/lib/schema/plan";
 
 import { makePlan } from "../fixtures";
@@ -24,6 +24,7 @@ describe("swapImpact", () => {
       kind: "calculated",
       kgCo2ePerWeek: 9.7,
       basis: "72 km a week: Petrol car 0.164 → Metro or tram 0.029 kg CO2e/km",
+      removesLocalExhaust: true,
     });
   });
 
@@ -58,7 +59,7 @@ describe("swapImpact", () => {
 });
 
 describe("tallyCommitments", () => {
-  it("adds only committed swaps, keeping calculated and estimated apart", () => {
+  it("keeps calculated and AI-estimated figures apart and counts every commitment", () => {
     const tally = tallyCommitments(
       [transport, heating],
       new Set([transport.id, heating.id, "hack-id"]),
@@ -66,16 +67,36 @@ describe("tallyCommitments", () => {
     expect(tally).toEqual({
       calculatedKgPerWeek: 9.7,
       estimatedKgPerWeek: 9,
-      totalKgPerYear: 972,
-      petrolCarKmAvoidedPerYear: 5927,
+      calculatedKgPerYear: 504,
+      estimatedKgPerYear: 468,
+      petrolCarKmPerYear: 3073,
       committedCount: 3,
+    });
+  });
+
+  it("keeps a net increase negative", () => {
+    const worse = {
+      ...transport,
+      transport: { fromMode: "walk", toMode: "car-diesel", kmPerWeek: 10 },
+    } as const;
+    expect(tallyCommitments([worse], new Set([worse.id]))).toMatchObject({
+      calculatedKgPerYear: -88,
+      petrolCarKmPerYear: 537,
     });
   });
 
   it("is zero with no commitments", () => {
     expect(tallyCommitments([transport], new Set())).toMatchObject({
-      totalKgPerYear: 0,
+      calculatedKgPerYear: 0,
       committedCount: 0,
     });
+  });
+});
+
+describe("co2eChange", () => {
+  it("words a signed figure as avoided or added", () => {
+    expect(co2eChange(12)).toEqual({ amount: 12, verb: "avoided" });
+    expect(co2eChange(-3)).toEqual({ amount: 3, verb: "added" });
+    expect(co2eChange(0)).toEqual({ amount: 0, verb: "avoided" });
   });
 });

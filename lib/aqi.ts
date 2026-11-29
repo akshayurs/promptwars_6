@@ -57,4 +57,4 @@ export const AQI_CATEGORIES: readonly AqiCategory[] = [
 
 /** The EPA band for a US AQI value; values above the scale are hazardous. */
 export const aqiCategory = (usAqi: number): AqiCategory =>
-  AQI_CATEGORIES.find((category) => Math.round(usAqi) <= category.max) ?? HAZARDOUS;
+  AQI_CATEGORIES.find((category) => Math.max(0, Math.round(usAqi)) <= category.max) ?? HAZARDOUS;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  clockOf,
   dominantPollutant,
   guidelineMultiple,
   isStagnant,
@@ -11,6 +10,7 @@ import {
   reductionPercent,
   summarizeAir,
 } from "@/lib/air/describe";
+import { clockOf } from "@/lib/localTime";
 import type { HourlyAir } from "@/lib/schema/air";
 
 import { makeAir, makeHourly } from "../../fixtures";
