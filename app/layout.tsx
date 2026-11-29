@@ -7,19 +7,19 @@ import type { ReactElement, ReactNode } from "react";
 import { NavLink } from "@/components/NavLink";
 import { LogoMark } from "@/components/ui/Icons";
 import { TEXT_LINK } from "@/components/ui/styles";
-import { NavigationMemory } from "@/components/useHeadingFocus";
+import { NavigationMemory } from "@/components/NavigationMemory";
 import { THEME_COLORS } from "@/lib/constants";
-import { PAGE_TITLES } from "@/lib/messages";
+import { APP_NAME, PAGE_TITLES } from "@/lib/messages";
 
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "ClearAir", template: "%s · ClearAir" },
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description:
     "Clean-air assistant for families and communities facing winter smog: live local air quality, low-emission daily routines, indoor air fixes and sustainable swaps with their impact explained.",
-  applicationName: "ClearAir",
+  applicationName: APP_NAME,
 };
 
 export const viewport: Viewport = {
@@ -64,7 +64,7 @@ export default async function RootLayout({
               className="flex min-h-11 items-center gap-2.5 rounded-lg text-lg font-semibold tracking-tight text-ink"
             >
               <LogoMark />
-              ClearAir
+              {APP_NAME}
             </Link>
             <nav aria-label="Primary">
               <ul className="flex flex-wrap gap-1 text-sm">

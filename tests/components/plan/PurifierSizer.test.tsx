@@ -1,5 +1,4 @@
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { PurifierSizer } from "@/components/plan/PurifierSizer";
 
@@ -8,6 +7,23 @@ const renderSizer = (rooms = 3, purifiers = 0): void => {
 };
 
 const field = (name: string): HTMLElement => screen.getByRole("textbox", { name });
+const status = (): HTMLElement => screen.getByRole("status");
+
+// Fake timers make the 600 ms announcement delay exact instead of racing a real clock; typing is
+// a change event so no user-event timers are involved.
+const useFakeClock = (): void => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+};
+
+const wait = (ms: number): void => {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+};
+
+const retype = (name: string, value: string): void => {
+  fireEvent.change(field(name), { target: { value } });
+};
 
 describe("PurifierSizer", () => {
   it("sizes a default 12 m² bedroom for five air changes an hour, in plain words", () => {
@@ -44,45 +60,70 @@ describe("PurifierSizer", () => {
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   });
 
-  it("announces the new size once typing settles", async () => {
-    const user = userEvent.setup();
+  it("announces the new size only once typing has paused for 600 ms", () => {
+    useFakeClock();
     renderSizer();
 
-    await user.clear(field("Floor area (m²)"));
-    await user.type(field("Floor area (m²)"), "20");
-
-    expect(await screen.findByText(/at least 270 m³ an hour/u)).toBeVisible();
+    retype("Floor area (m²)", "20");
+    wait(599);
+    expect(status()).toHaveTextContent(/at least 162 m³ an hour/u);
+    wait(1);
+    expect(status()).toHaveTextContent(/at least 270 m³ an hour/u);
   });
 
-  it("recalculates when the ceiling height changes", async () => {
-    const user = userEvent.setup();
+  it("recalculates when the ceiling height changes", () => {
+    useFakeClock();
     renderSizer();
 
-    await user.clear(field("Ceiling height (m)"));
-    await user.type(field("Ceiling height (m)"), "3");
+    retype("Ceiling height (m)", "3");
+    wait(600);
 
-    expect(await screen.findByText(/at least 180 m³ an hour/u)).toBeVisible();
+    expect(status()).toHaveTextContent(/at least 180 m³ an hour/u);
   });
 
   it.each([
-    ["Floor area (m²)", "2", "Enter a number from 4 to 200 m²"],
-    ["Floor area (m²)", "500", "Enter a number from 4 to 200 m²"],
-    ["Floor area (m²)", "", "Enter a number from 4 to 200 m²"],
-    ["Ceiling height (m)", "1", "Enter a number from 2 to 6 m"],
-    ["Ceiling height (m)", "9", "Enter a number from 2 to 6 m"],
-  ])("marks %s invalid when it is %j", async (label, value, message) => {
-    const user = userEvent.setup();
+    ["Floor area (m²)", "2", "Floor area: Enter a number from 4 to 200 m²."],
+    ["Floor area (m²)", "500", "Floor area: Enter a number from 4 to 200 m²."],
+    ["Floor area (m²)", "", "Floor area: Enter a number from 4 to 200 m²."],
+    ["Floor area (m²)", "abc", "Floor area: Enter a number from 4 to 200 m²."],
+    ["Floor area (m²)", "12,5", "Floor area: Enter a number from 4 to 200 m²."],
+    ["Ceiling height (m)", "1", "Ceiling height: Enter a number from 2 to 6 m."],
+    ["Ceiling height (m)", "9", "Ceiling height: Enter a number from 2 to 6 m."],
+  ])("names %s as the field to fix when it is %j", (label, value, message) => {
+    useFakeClock();
     renderSizer();
 
-    await user.clear(field(label));
-    if (value !== "") {
-      await user.type(field(label), value);
-    }
+    retype(label, value);
+    wait(600);
 
     expect(field(label)).toBeInvalid();
-    expect(field(label)).toHaveAccessibleDescription(message);
-    expect(
-      await screen.findByText("Fix the highlighted size to see the purifier you need."),
-    ).toBeVisible();
+    expect(field(label)).toHaveAccessibleDescription(message.split(": ")[1]!.slice(0, -1));
+    expect(status()).toHaveTextContent(`${message} Then the purifier you need appears here.`);
+  });
+
+  it("names both fields when both are out of range", () => {
+    useFakeClock();
+    renderSizer();
+
+    retype("Floor area (m²)", "1");
+    retype("Ceiling height (m)", "1");
+    wait(600);
+
+    expect(status()).toHaveTextContent(
+      "Floor area: Enter a number from 4 to 200 m². Ceiling height: Enter a number from 2 to 6 m.",
+    );
+  });
+
+  it.each([
+    ["1e2", "1350 m³ an hour"],
+    [" 12 ", "162 m³ an hour"],
+  ])("accepts %j as a number the way the browser reads it", (value, cadr) => {
+    useFakeClock();
+    renderSizer();
+
+    retype("Floor area (m²)", value);
+    wait(600);
+
+    expect(status()).toHaveTextContent(new RegExp(`at least ${cadr}`, "u"));
   });
 });

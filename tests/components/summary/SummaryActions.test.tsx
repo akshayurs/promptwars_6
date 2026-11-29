@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { SummaryActions } from "@/components/summary/SummaryActions";
@@ -47,8 +47,10 @@ const stubShare = (share: (data: ShareData) => Promise<void>): ReturnType<typeof
   return stub;
 };
 
-const clickShare = async (): Promise<void> => {
+// user-event installs its own clipboard on setup, so clipboard spies go on after it.
+const clickShare = async (prepare: () => void = () => undefined): Promise<void> => {
   const user = userEvent.setup();
+  prepare();
   render(<SummaryActions workspace={makeWorkspace()} dispatch={vi.fn()} />);
   await user.click(screen.getByRole("button", { name: "Share" }));
 };
@@ -140,18 +142,20 @@ describe("SummaryActions", () => {
   });
 
   it("copies the plan when the browser has no share sheet", async () => {
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const writeText = vi.fn<Clipboard["writeText"]>().mockResolvedValue();
 
-    await clickShare();
+    await clickShare(() => {
+      vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    });
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(summaryText(makeWorkspace()));
     expect(await screen.findByText(/Plan copied\. Paste it into a message/u)).toBeVisible();
   });
 
   it("points to print and export when neither sharing nor copying works", async () => {
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Denied"));
-
-    await clickShare();
+    await clickShare(() => {
+      vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Denied"));
+    });
 
     expect(
       await screen.findByText("Sharing is not available here. Use Print or Export instead."),
@@ -168,18 +172,25 @@ describe("SummaryActions", () => {
     expect(screen.getByRole("button", { name: "Clear saved plan" })).toBeVisible();
   });
 
-  it("disarms the delete confirmation after a few seconds", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  it("disarms the delete confirmation on Escape, with no time limit", async () => {
     const dispatch = vi.fn();
+    const user = userEvent.setup();
     render(<SummaryActions workspace={makeWorkspace()} dispatch={dispatch} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear saved plan" }));
-    act(() => {
-      vi.advanceTimersByTime(8_000);
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Clear saved plan" }));
+    await user.click(screen.getByRole("button", { name: "Clear saved plan" }));
+    await user.keyboard("{Escape}");
 
+    expect(screen.getByRole("button", { name: "Clear saved plan" })).toHaveFocus();
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("stays armed on other keys", async () => {
+    const user = userEvent.setup();
+    render(<SummaryActions workspace={makeWorkspace()} dispatch={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Clear saved plan" }));
+    await user.keyboard("{Shift}");
+
     expect(screen.getByRole("button", { name: "Confirm: delete saved plan" })).toBeVisible();
   });
 });

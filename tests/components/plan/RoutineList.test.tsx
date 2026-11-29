@@ -27,11 +27,13 @@ describe("RoutineList", () => {
     renderList(makePlan().routine);
 
     const items = screen.getAllByRole("listitem");
-    expect(items.map((item) => item.querySelector("time")?.textContent)).toEqual([
-      "20:00",
-      "07:00",
-      "08:30",
-      "13:00",
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual([
+      "20:00 Seal the bedroom",
+      "07:00 Indoor yoga",
+      "08:30 Metro to work",
+      "13:00 Walk at the cleanest hour",
     ]);
     expect(within(items[0]!).queryByText(/Tomorrow/u)).not.toBeInTheDocument();
     expect(within(items[1]!).getByText(/Tomorrow/u)).toBeVisible();

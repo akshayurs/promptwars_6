@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 
 import AccessibilityPage, { metadata as accessibilityMetadata } from "@/app/accessibility/page";
@@ -6,6 +7,7 @@ import ErrorPage from "@/app/error";
 import MethodologyPage, { metadata as methodologyMetadata } from "@/app/methodology/page";
 import NotFound, { metadata as notFoundMetadata } from "@/app/not-found";
 import HomePage from "@/app/page";
+import RootLoading from "@/app/loading";
 import PlanLoading from "@/app/plan/loading";
 import PlanPage, { metadata as planMetadata } from "@/app/plan/page";
 import SummaryLoading from "@/app/plan/summary/loading";
@@ -34,6 +36,13 @@ describe("home page", () => {
     expect(screen.queryByText(/saved plan/u)).not.toBeInTheDocument();
   });
 
+  it("holds the form's space until the browser store has loaded, so nothing shifts", () => {
+    const html = renderToStaticMarkup(<HomePage />);
+
+    expect(html).toContain("Loading the form…");
+    expect(html).not.toContain("Get my clean-air plan");
+  });
+
   it("points returning visitors at their saved plan", () => {
     seedWorkspace(makeWorkspace({ intake: makeIntake() }));
     render(<HomePage />);
@@ -46,6 +55,7 @@ describe("loading states", () => {
   it("hold the plan and summary space while the routes load", () => {
     render(
       <>
+        <RootLoading />
         <PlanLoading />
         <SummaryLoading />
       </>,
@@ -53,6 +63,7 @@ describe("loading states", () => {
 
     expect(screen.getByText("Loading your plan…")).toBeInTheDocument();
     expect(screen.getByText("Loading your summary…")).toBeInTheDocument();
+    expect(screen.getByText("Loading the page…")).toBeInTheDocument();
   });
 });
 
@@ -71,14 +82,14 @@ describe("methodology page", () => {
     ]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeVisible();
     }
-    expect(screen.getByRole("cell", { name: "0–50" })).toBeVisible();
-    expect(screen.getByRole("cell", { name: "301 and above" })).toBeVisible();
+    expect(screen.getByRole("rowheader", { name: "0–50" })).toBeVisible();
+    expect(screen.getByRole("rowheader", { name: "301 and above" })).toBeVisible();
     expect(screen.getAllByRole("row")).toHaveLength(
       // Header row plus one row per AQI band, WHO pollutant, outdoor slot and travel mode.
       AQI_CATEGORIES.length + 1 + 6 + 5 + Object.keys(EMISSION_FACTORS).length + 1,
     );
     expect(screen.getByRole("cell", { name: "0.164" })).toBeVisible();
-    expect(screen.getByRole("cell", { name: "early-morning" })).toBeVisible();
+    expect(screen.getByRole("rowheader", { name: "early-morning" })).toBeVisible();
     expect(screen.getByText(/Dividing by 1\.699 gives cubic feet per minute/u)).toBeVisible();
     expect(methodologyMetadata.title).toBe("How we calculate");
   });

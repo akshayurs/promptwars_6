@@ -2,7 +2,6 @@ import type { ReactElement } from "react";
 
 import { IntakeForm } from "@/components/intake/IntakeForm";
 import { PageHeading } from "@/components/PageHeading";
-import { SavedPlanNotice } from "@/components/SavedPlanNotice";
 import { EYEBROW } from "@/components/ui/styles";
 
 export default function HomePage(): ReactElement {
@@ -18,7 +17,6 @@ export default function HomePage(): ReactElement {
           explained.
         </p>
       </header>
-      <SavedPlanNotice />
       <IntakeForm />
     </div>
   );

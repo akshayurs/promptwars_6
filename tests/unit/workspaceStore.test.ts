@@ -69,4 +69,24 @@ describe("createWorkspaceStore", () => {
       savedAt: "2029-06-02T08:00:00.000Z",
     });
   });
+
+  it("parses another tab's write once however many components subscribe", () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem");
+    const store = createWorkspaceStore(() => window.localStorage);
+    const first = vi.fn(() => store.getSnapshot());
+    const second = vi.fn(() => store.getSnapshot());
+    const unsubscribeFirst = store.subscribe(first);
+    const unsubscribeSecond = store.subscribe(second);
+    getItem.mockClear();
+
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(getItem).toHaveBeenCalledTimes(1);
+    unsubscribeFirst();
+    unsubscribeSecond();
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
+    expect(first).toHaveBeenCalledTimes(1);
+  });
 });

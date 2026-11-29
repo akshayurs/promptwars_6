@@ -3,8 +3,9 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import type { ReactElement, ReactNode } from "react";
+import { memo, type ReactElement, type ReactNode } from "react";
 
+import { CombustionSafety } from "@/components/plan/CombustionSafety";
 import { CommunityActions } from "@/components/plan/CommunityActions";
 import { HealthGuidance } from "@/components/plan/HealthGuidance";
 import { IndoorHacks } from "@/components/plan/IndoorHacks";
@@ -13,7 +14,9 @@ import { SwapsImpact } from "@/components/plan/SwapsImpact";
 import { ClockIcon, HeartIcon, HomeIcon, LeafIcon, UsersIcon } from "@/components/ui/Icons";
 import { LoadingPlaceholder } from "@/components/ui/LoadingPlaceholder";
 import { TEXT_LINK } from "@/components/ui/styles";
-import type { StoredWorkspace } from "@/lib/schema/workspace";
+import type { AirSnapshot } from "@/lib/schema/air";
+import type { Intake } from "@/lib/schema/intake";
+import type { Plan } from "@/lib/schema/plan";
 
 // The sizer sits below the fold of a tab that is not open at first, so its code loads on demand.
 const PurifierSizer = dynamic(
@@ -21,8 +24,12 @@ const PurifierSizer = dynamic(
   { loading: () => <LoadingPlaceholder label="the purifier sizer" className="h-64" /> },
 );
 
+// Narrow props: a commitment toggle or a clock tick leaves plan, air and intake untouched, so the
+// memoised tabs re-render only when something they show changes.
 type PlanTabsProps = {
-  workspace: StoredWorkspace;
+  plan: Plan;
+  air: AirSnapshot;
+  intake: Intake;
   committed: ReadonlySet<string>;
   onToggle: (id: string) => void;
 };
@@ -40,65 +47,63 @@ const METHODOLOGY_LINK = (
   </Link>
 );
 
-const tabsFor = ({ workspace, committed, onToggle }: PlanTabsProps): TabDefinition[] => {
-  const { plan, air, intake } = workspace;
-  return [
-    {
-      value: "routine",
-      label: "Today's routine",
-      icon: <ClockIcon />,
-      panel: (
-        <RoutineList
-          routine={plan.routine}
-          hourly={air.hourly}
-          localNow={air.current.time}
-          exerciseTime={intake.travel.exerciseTime}
+const tabsFor = ({ plan, air, intake, committed, onToggle }: PlanTabsProps): TabDefinition[] => [
+  {
+    value: "routine",
+    label: "Today's routine",
+    icon: <ClockIcon />,
+    panel: (
+      <RoutineList
+        routine={plan.routine}
+        hourly={air.hourly}
+        localNow={air.current.time}
+        exerciseTime={intake.travel.exerciseTime}
+      />
+    ),
+  },
+  {
+    value: "indoor",
+    label: "Indoor air",
+    icon: <HomeIcon />,
+    panel: (
+      <div className="flex flex-col gap-4">
+        <CombustionSafety home={intake.home} />
+        <IndoorHacks hacks={plan.indoorHacks} committed={committed} onToggle={onToggle} />
+        <PurifierSizer
+          rooms={intake.home.rooms}
+          purifiers={intake.home.purifiers}
+          pm25={air.current.pm25}
         />
-      ),
-    },
-    {
-      value: "indoor",
-      label: "Indoor air",
-      icon: <HomeIcon />,
-      panel: (
-        <div className="flex flex-col gap-4">
-          <IndoorHacks hacks={plan.indoorHacks} committed={committed} onToggle={onToggle} />
-          <PurifierSizer
-            rooms={intake.home.rooms}
-            purifiers={intake.home.purifiers}
-            pm25={air.current.pm25}
-          />
-        </div>
-      ),
-    },
-    {
-      value: "swaps",
-      label: "Swaps and impact",
-      icon: <LeafIcon />,
-      panel: (
-        <div className="flex flex-col gap-3">
-          <SwapsImpact swaps={plan.swaps} committed={committed} onToggle={onToggle} />
-          {METHODOLOGY_LINK}
-        </div>
-      ),
-    },
-    {
-      value: "health",
-      label: "Health",
-      icon: <HeartIcon />,
-      panel: <HealthGuidance notes={plan.health} />,
-    },
-    {
-      value: "community",
-      label: "Community",
-      icon: <UsersIcon />,
-      panel: <CommunityActions actions={plan.community} />,
-    },
-  ];
-};
+      </div>
+    ),
+  },
+  {
+    value: "swaps",
+    label: "Swaps and impact",
+    icon: <LeafIcon />,
+    panel: (
+      <div className="flex flex-col gap-3">
+        <SwapsImpact swaps={plan.swaps} committed={committed} onToggle={onToggle} />
+        {METHODOLOGY_LINK}
+      </div>
+    ),
+  },
+  {
+    value: "health",
+    label: "Health",
+    icon: <HeartIcon />,
+    panel: <HealthGuidance notes={plan.health} />,
+  },
+  {
+    value: "community",
+    label: "Community",
+    icon: <UsersIcon />,
+    panel: <CommunityActions actions={plan.community} />,
+  },
+];
 
 /** The plan's five sections as keyboard-navigable tabs (arrow keys move between them). */
-export const PlanTabs = (props: PlanTabsProps): ReactElement => {
+export const PlanTabs = memo(function PlanTabs(props: PlanTabsProps): ReactElement {
   const tabs = tabsFor(props);
   return (
     <Tabs.Root defaultValue="routine" className="flex min-w-0 flex-col gap-4">
@@ -121,4 +126,4 @@ export const PlanTabs = (props: PlanTabsProps): ReactElement => {
       ))}
     </Tabs.Root>
   );
-};
+});

@@ -15,7 +15,7 @@ describe("IndoorHacks", () => {
     const boxFan = hackItem("Box-fan filter");
     expect(within(boxFan).getByText("Low cost")).toBeVisible();
     expect(within(boxFan).getByText("Effort: low")).toBeVisible();
-    expect(within(boxFan).getByText("Impact: high")).toBeVisible();
+    expect(within(boxFan).getByText("AI-rated impact: high")).toBeVisible();
     expect(within(boxFan).getByText("Tape a MERV 13 filter to a box fan.")).toBeVisible();
     expect(within(boxFan).getByText("Cuts indoor particles quickly.")).toBeVisible();
     expect(within(hackItem("Wet mopping")).getByText("Free")).toBeVisible();

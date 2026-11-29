@@ -54,27 +54,41 @@ describe("API client", () => {
     });
   });
 
-  it("handles unreadable errors, unexpected bodies and network failures", async () => {
+  it("says the server could not complete an unreadable error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>", { status: 502 })));
     expect(await requestAir(PLACE, signal())).toMatchObject({
       ok: false,
       message: "The request could not be completed.",
     });
+  });
+
+  it("rejects a successful body of the wrong shape", async () => {
     respond({ unexpected: true });
     expect(await requestAir(PLACE, signal())).toMatchObject({
       ok: false,
       message: "Unexpected response from the server.",
     });
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
-    expect(await requestAir(PLACE, signal())).toMatchObject({
-      message: "Network error. Check your connection.",
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockRejectedValue(Object.assign(new Error("x"), { name: "AbortError" })),
-    );
-    expect(await requestAir(PLACE, signal())).toMatchObject({
-      message: "The request was cancelled.",
-    });
+  });
+
+  it.each([
+    [new TypeError("offline"), "Network error. Check your connection."],
+    [new DOMException("Aborted", "AbortError"), "The request was cancelled."],
+    [
+      new DOMException("Deadline", "TimeoutError"),
+      "The server took too long to answer. Please try again.",
+    ],
+  ])("explains a request that never got an answer (%s)", async (error, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
+    expect(await requestAir(PLACE, signal())).toMatchObject({ ok: false, message });
+  });
+
+  it("gives every request a deadline as well as the caller's cancel signal", async () => {
+    respond(makeAir());
+    const controller = new AbortController();
+    await requestAir(PLACE, controller.signal);
+    const sent = vi.mocked(fetch).mock.calls[0]?.[1]?.signal;
+    expect(sent).not.toBe(controller.signal);
+    controller.abort();
+    expect(sent?.aborted).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { downloadText, exportFileName, exportJson, summaryText } from "@/lib/export";
+import { downloadJson, exportFileName, exportJson, summaryText } from "@/lib/export";
 
 import { makeAir, makeIntake, makeWorkspace, PLACE } from "../fixtures";
 
@@ -24,7 +24,7 @@ describe("export", () => {
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
-    downloadText("{}", "plan.json");
+    downloadJson("{}", "plan.json");
     expect(create).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith("blob:clearair");
@@ -36,7 +36,7 @@ describe("export", () => {
       `ClearAir plan for ${PLACE.label}`,
       makeWorkspace().plan.headline,
       "Air now: US AQI 228 (Very unhealthy), PM2.5 87.3 µg/m³.",
-      "Best time outdoors 13:00–15:00; stay in 19:00–21:00.",
+      "Best time outdoors 13:00–15:00 tomorrow; stay in 19:00–21:00.",
     ]);
     expect(lines).toContain("- 20:00 Seal the bedroom: Close windows and run the purifier.");
     expect(lines).toContain("- 07:00 (tomorrow) Indoor yoga: Move morning exercise indoors.");

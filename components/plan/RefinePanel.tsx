@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import { memo, useEffect, useId, useRef, useState, type ReactElement, type RefObject } from "react";
 
 import { useRefine, type Refinement } from "@/components/plan/useRefine";
 import { Button } from "@/components/ui/Button";
@@ -9,12 +9,15 @@ import { UndoIcon } from "@/components/ui/Icons";
 import { CARD_PADDED, SECTION_HEADING } from "@/components/ui/styles";
 import type { AirSummary } from "@/lib/air/describe";
 import { LIMITS } from "@/lib/constants";
-import type { StoredWorkspace } from "@/lib/schema/workspace";
+import type { Intake } from "@/lib/schema/intake";
+import type { Plan } from "@/lib/schema/plan";
 import { refineSuggestions } from "@/lib/suggestions";
 import type { WorkspaceAction } from "@/lib/workspace";
 
 type RefinePanelProps = {
-  workspace: StoredWorkspace;
+  intake: Intake;
+  plan: Plan;
+  canUndo: boolean;
   summary: AirSummary;
   dispatch: (action: WorkspaceAction) => void;
 };
@@ -78,21 +81,33 @@ const Actions = ({ refine, canUndo, submitRef }: ActionsProps): ReactElement => 
   );
 };
 
-/** "What if" follow-ups that rewrite the plan, with one-step undo. */
-export const RefinePanel = ({ workspace, summary, dispatch }: RefinePanelProps): ReactElement => {
-  const [instruction, setInstruction] = useState("");
+// A failed send moves focus to the field, whose error is then read out with its label.
+const useFocusOnFailure = (failures: number): RefObject<HTMLTextAreaElement | null> => {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const submitRef = useRef<HTMLButtonElement>(null);
-  const refine = useRefine(workspace, dispatch);
-  // A failed send moves focus to the field, whose error is then read out with its label.
   useEffect(() => {
-    if (refine.failures > 0) {
+    if (failures > 0) {
       fieldRef.current?.focus();
     }
-  }, [refine.failures]);
+  }, [failures]);
+  return fieldRef;
+};
+
+/** "What if" follow-ups that rewrite the plan, with one-step undo. */
+export const RefinePanel = memo(function RefinePanel({
+  intake,
+  plan,
+  canUndo,
+  summary,
+  dispatch,
+}: RefinePanelProps): ReactElement {
+  const id = useId();
+  const [instruction, setInstruction] = useState("");
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const refine = useRefine({ intake, plan }, dispatch);
+  const fieldRef = useFocusOnFailure(refine.failures);
   return (
-    <section aria-labelledby="refine-title" className={`${CARD_PADDED} flex flex-col gap-4`}>
-      <h2 id="refine-title" className={SECTION_HEADING}>
+    <section aria-labelledby={`${id}-title`} className={`${CARD_PADDED} flex flex-col gap-4`}>
+      <h2 id={`${id}-title`} className={SECTION_HEADING}>
         Ask a what-if
       </h2>
       <form
@@ -109,7 +124,7 @@ export const RefinePanel = ({ workspace, summary, dispatch }: RefinePanelProps):
       >
         <TextAreaField
           ref={fieldRef}
-          id="refine-instruction"
+          id={`${id}-instruction`}
           label="What changed, or what should the plan do differently?"
           maxLength={LIMITS.longText}
           value={instruction}
@@ -118,12 +133,12 @@ export const RefinePanel = ({ workspace, summary, dispatch }: RefinePanelProps):
           }}
           {...(refine.error === "" ? {} : { error: refine.error })}
         />
-        <Actions refine={refine} canUndo={workspace.previous !== null} submitRef={submitRef} />
+        <Actions refine={refine} canUndo={canUndo} submitRef={submitRef} />
       </form>
-      <Suggestions suggestions={refineSuggestions(workspace.intake, summary)} refine={refine} />
+      <Suggestions suggestions={refineSuggestions(intake, summary)} refine={refine} />
       <p role="status" aria-live="polite" className="text-sm text-ink-muted">
         {refine.pending.statusText || refine.notice}
       </p>
     </section>
   );
-};
+});

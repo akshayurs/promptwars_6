@@ -14,8 +14,18 @@ describe("SwapsImpact", () => {
     expect(screen.getByText("Calculated")).toBeVisible();
     expect(screen.getByText("9.7 kg CO₂e a week avoided (504 kg a year)")).toBeVisible();
     expect(
-      screen.getByText(/72 km a week: Petrol car 0\.164 → Metro or tram 0\.029/u),
+      screen.getByText(
+        "72 km a week, 1 traveller: Petrol car 0.164 kg CO2e per vehicle-km → Metro or tram 0.029 kg CO2e per passenger-km",
+      ),
     ).toBeVisible();
+  });
+
+  it("reads the swap heading as 'Swap X for Y' to screen readers", () => {
+    render(<SwapsImpact swaps={[makeTransportSwap()]} committed={new Set()} onToggle={noop} />);
+
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(
+      "Swap Driving a petrol car to work for Metro three days a week",
+    );
   });
 
   it("says when a swap also takes local exhaust off the street", () => {

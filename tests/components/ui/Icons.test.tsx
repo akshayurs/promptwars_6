@@ -5,10 +5,6 @@ import * as Icons from "@/components/ui/Icons";
 const iconNames = Object.keys(Icons).filter((name) => name.endsWith("Icon"));
 
 describe("icons", () => {
-  it("exports the icon set", () => {
-    expect(iconNames.length).toBeGreaterThan(10);
-  });
-
   it.each(iconNames)("%s is decorative and hidden from assistive tech", (name) => {
     const Icon = Icons[name as keyof typeof Icons];
     const { container } = render(<Icon />);

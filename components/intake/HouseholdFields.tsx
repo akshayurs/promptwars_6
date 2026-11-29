@@ -23,12 +23,11 @@ const Household = ({ values, errors, setValue }: FieldGroupProps): ReactElement 
       {COUNT_FIELDS.map(({ key, hint }) => (
         <NumberField
           key={key}
-          {...bind(key, errors)}
+          {...bind(key, errors, hint)}
           value={values[key]}
           onChange={(value) => {
             setValue(key, value);
           }}
-          {...(hint === undefined ? {} : { hint })}
         />
       ))}
       <label className="flex min-h-11 cursor-pointer items-center gap-3 self-end text-sm font-medium">

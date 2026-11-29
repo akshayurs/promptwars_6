@@ -17,20 +17,34 @@ const values = (overrides: Partial<IntakeFormValues> = {}): IntakeFormValues => 
 });
 
 describe("validateIntake", () => {
-  it("asks for a place first", () => {
+  it("asks for a place when everything else is valid", () => {
     expect(validateIntake(INITIAL_VALUES)).toEqual({
       ok: false,
       errors: { place: "Choose your town or use your current location" },
     });
   });
 
+  it("reports a missing place together with every other problem in one pass", () => {
+    expect(validateIntake({ ...INITIAL_VALUES, adults: "", rooms: "0" })).toEqual({
+      ok: false,
+      errors: {
+        place: "Choose your town or use your current location",
+        "household.adults": "Enter a number",
+        "home.rooms": "Enter 1 or more",
+      },
+    });
+  });
+
   it("converts text to numbers and zeroes trips set to none", () => {
-    const result = validateIntake(values({ commuteKm: "abc", commuteDays: "9", schoolRunKm: "" }));
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.intake.travel).toMatchObject({ commuteKm: 0, commuteDays: 0, schoolRunKm: 0 });
-      expect(result.intake.household.adults).toBe(1);
-    }
+    expect(
+      validateIntake(values({ commuteKm: "abc", commuteDays: "9", schoolRunKm: "" })),
+    ).toMatchObject({
+      ok: true,
+      intake: {
+        travel: { commuteKm: 0, commuteDays: 0, schoolRunKm: 0 },
+        household: { adults: 1 },
+      },
+    });
   });
 
   it("keys the first error per field path", () => {

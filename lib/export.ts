@@ -1,7 +1,9 @@
-import { summarizeAir, windowRange } from "@/lib/air/describe";
+import { summarizeAir } from "@/lib/air/describe";
 import { aqiCategory } from "@/lib/aqi";
+import { windowWhen } from "@/lib/labels";
 import { localDay } from "@/lib/localTime";
 import { orderFromNow } from "@/lib/routine";
+import { APP_NAME } from "@/lib/messages";
 import type { StoredWorkspace } from "@/lib/schema/workspace";
 
 const UNSAFE_FILENAME = /[^a-z0-9]+/gu;
@@ -29,7 +31,7 @@ const airLines = ({ air }: StoredWorkspace): string[] => {
     ? [now]
     : [
         now,
-        `Best time outdoors ${windowRange(windows.cleanest)}; stay in ${windowRange(windows.worst)}.`,
+        `Best time outdoors ${windowWhen(windows.cleanest, air.current.time)}; stay in ${windowWhen(windows.worst, air.current.time)}.`,
       ];
 };
 
@@ -37,7 +39,7 @@ const airLines = ({ air }: StoredWorkspace): string[] => {
 export const summaryText = (workspace: StoredWorkspace): string => {
   const { plan, air, intake } = workspace;
   return [
-    `ClearAir plan for ${intake.place.label}`,
+    `${APP_NAME} plan for ${intake.place.label}`,
     plan.headline,
     ...airLines(workspace),
     "",
@@ -74,8 +76,8 @@ export const shareText = async (title: string, text: string): Promise<ShareOutco
   }
 };
 
-/** Saves text as a file through a temporary object URL, revoked right after the click. */
-export const downloadText = (text: string, fileName: string): void => {
+/** Saves JSON text as a file through a temporary object URL, revoked right after the click. */
+export const downloadJson = (text: string, fileName: string): void => {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;

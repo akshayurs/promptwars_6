@@ -17,7 +17,6 @@ const renderCard = (air: AirSnapshot = makeAir(), actions?: ReactNode): void => 
     <AirNowCard
       air={air}
       summary={summarizeAir(air)}
-      updated="Updated 5 min ago"
       {...(actions === undefined ? {} : { actions })}
     />,
   );
@@ -49,6 +48,8 @@ describe("AirNowCard", () => {
     expect(screen.getByText("89.2 µg/m³, 2× WHO (45)")).toBeVisible();
     expect(screen.getByText("63.6 µg/m³, 2.5× WHO (25)")).toBeVisible();
     expect(screen.getByText("127 µg/m³, 1.3× WHO (100)")).toBeVisible();
+    expect(screen.getByText("Carbon monoxide")).toBeVisible();
+    expect(screen.getByText("1050 µg/m³, 0.3× WHO (4000)")).toBeVisible();
     expect(screen.getByText(/this hour's level with the WHO 24-hour guideline/u)).toBeVisible();
   });
 
@@ -87,7 +88,7 @@ describe("AirNowCard", () => {
     renderCard();
 
     expect(screen.getByText("Cleanest time to be outdoors")).toBeVisible();
-    expect(screen.getByText("13:00–15:00 · about 71 µg/m³")).toBeVisible();
+    expect(screen.getByText("13:00–15:00 tomorrow · about 71 µg/m³")).toBeVisible();
     expect(screen.getByText("19:00–21:00 · about 205 µg/m³")).toBeVisible();
   });
 
@@ -98,12 +99,12 @@ describe("AirNowCard", () => {
     expect(screen.queryByText("Hourly PM2.5 forecast table")).not.toBeInTheDocument();
   });
 
-  it("credits the data source, says how fresh the data is and gives the local time", () => {
+  it("credits the modelled source, says how fresh the data is and gives the local time", () => {
     renderCard();
 
     expect(
       screen.getByText(
-        /Source: Open-Meteo \(CAMS air quality, weather models\)\. Updated 5 min ago\. Local time 16:00/u,
+        /Source: Open-Meteo \(CAMS air quality, weather models\), modelled for an area roughly 10 to 45 km across, not a street sensor\. Updated 1 hour ago\. Local time 16:00/u,
       ),
     ).toBeVisible();
     expect(screen.getByText(/Asia\/Kolkata/u)).toBeVisible();

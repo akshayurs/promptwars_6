@@ -135,27 +135,18 @@ describe("PlacePicker search", () => {
     expect(await screen.findByText("Network error. Check your connection.")).toBeVisible();
   });
 
-  it("does not search below two characters", async () => {
+  it("keeps Search available but explains, without searching, below two characters", async () => {
     const fetchStub = stubFetch(() => jsonResponse({ places: [] }));
     const user = userEvent.setup();
     render(<Harness />);
 
-    expect(searchButton()).toHaveAttribute("aria-disabled", "true");
+    expect(searchButton()).not.toHaveAttribute("aria-disabled");
     await user.type(searchBox(), " D ");
     await user.click(searchButton());
     await user.type(searchBox(), "{Enter}");
 
     expect(fetchStub).not.toHaveBeenCalled();
     expect(screen.getByText("Type at least 2 letters, then search.")).toBeVisible();
-  });
-
-  it("enables search once two characters are typed", async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-
-    await user.type(searchBox(), "De");
-
-    expect(searchButton()).toHaveAttribute("aria-disabled", "false");
   });
 
   it("shows a busy state while searching", async () => {
@@ -168,6 +159,26 @@ describe("PlacePicker search", () => {
     const busyButton = await screen.findByRole("button", { name: "Searching…" });
     expect(busyButton).toHaveAttribute("aria-busy", "true");
     expect(screen.getByText("Searching…", { selector: "p" })).toBeVisible();
+  });
+
+  it("keeps the newer results when an older search answers late", async () => {
+    const { promise: lateAnswer, resolve: answerLate } = Promise.withResolvers<Response>();
+    let call = 0;
+    stubFetch(() => {
+      call += 1;
+      return call === 1 ? lateAnswer : jsonResponse({ places: [NEW_DELHI] });
+    });
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(searchBox(), "Delhi{Enter}");
+    await user.type(searchBox(), "{Enter}");
+    expect(await screen.findByRole("radio", { name: "New Delhi, India" })).toBeVisible();
+    answerLate(jsonResponse({ places: [DELHI] }));
+    await Promise.resolve();
+
+    expect(await screen.findByText("1 place found. Choose it below.")).toBeVisible();
+    expect(screen.queryByRole("radio", { name: "Delhi, India" })).not.toBeInTheDocument();
   });
 
   it("ignores a superseded search when a newer one is started", async () => {

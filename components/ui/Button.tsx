@@ -21,7 +21,10 @@ const ALIGNS: Record<Align, string> = {
 };
 
 const BASE =
-  "inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:active:translate-y-0 forced-colors:border";
+  "inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 aria-disabled:cursor-not-allowed aria-disabled:active:translate-y-0 forced-colors:border";
+
+// Only genuinely unavailable buttons are dimmed; a busy button keeps its progress label readable.
+const DIMMED = "aria-disabled:opacity-55";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
@@ -58,7 +61,7 @@ export const Button = ({
     type={type}
     aria-busy={busy || undefined}
     aria-disabled={busy || ariaDisabled}
-    className={`${BASE} ${ALIGNS[align]} ${VARIANTS[variant]} ${className}`}
+    className={`${BASE} ${busy ? "" : DIMMED} ${ALIGNS[align]} ${VARIANTS[variant]} ${className}`}
     onClick={(event: MouseEvent<HTMLButtonElement>) => {
       if (busy) {
         event.preventDefault();

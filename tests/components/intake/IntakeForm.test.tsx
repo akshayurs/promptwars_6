@@ -97,25 +97,29 @@ describe("IntakeForm validation", () => {
     const user = userEvent.setup();
     render(<IntakeForm />);
 
-    expect(screen.queryByRole("textbox", { name: "One way (km)" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Days a week" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Commute, one way (km)" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Commute days a week" })).not.toBeInTheDocument();
 
     await choosePlace(user);
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Work or college commute" }),
       "Petrol car",
     );
-    expect(screen.getByRole("textbox", { name: "One way (km)" })).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Days a week" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Commute, one way (km)" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Commute days a week" })).toBeVisible();
 
     await user.click(submitButton());
 
     expect(
-      screen.getByRole("link", { name: "One way (km): Enter your commute distance, one way" }),
+      screen.getByRole("link", {
+        name: "Commute, one way (km): Enter your commute distance, one way",
+      }),
     ).toHaveAttribute("href", "#intake-travel-commuteKm");
     expect(
       screen.getByRole("link", {
-        name: "Days a week: Enter how many days a week you commute",
+        name: "Commute days a week: Enter how many days a week you commute",
       }),
     ).toHaveAttribute("href", "#intake-travel-commuteDays");
   });
@@ -128,7 +132,9 @@ describe("IntakeForm validation", () => {
     await user.selectOptions(select, "Bus");
     await user.selectOptions(select, "No regular trip");
 
-    expect(screen.queryByRole("textbox", { name: "One way (km)" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Commute, one way (km)" }),
+    ).not.toBeInTheDocument();
   });
 
   it("requires a school run distance once a school run mode is chosen", async () => {
@@ -183,8 +189,8 @@ describe("IntakeForm submission", () => {
       screen.getByRole("combobox", { name: "Work or college commute" }),
       "Bus",
     );
-    await setNumber(user, "One way (km)", "7.5");
-    await setNumber(user, "Days a week", "3");
+    await setNumber(user, "Commute, one way (km)", "7.5");
+    await setNumber(user, "Commute days a week", "3");
     await user.selectOptions(screen.getByRole("combobox", { name: "School run" }), "Walking");
     await setNumber(user, "School run, one way (km)", "1");
     await setNumber(user, "School days a week", "5");
@@ -289,12 +295,12 @@ describe("IntakeForm submission", () => {
       await screen.findByRole("heading", { name: "Some fields need attention." }),
     ).toBeVisible();
     expect(summary()).toHaveFocus();
-    expect(screen.getByRole("link", { name: "Server has a general concern" })).toBeVisible();
+    expect(screen.getByText("Server has a general concern")).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Adults: Server says too many adults" }),
     ).toHaveAttribute("href", "#intake-household-adults");
     expect(screen.getByRole("textbox", { name: "Adults" })).toHaveAccessibleDescription(
-      "Server says too many adults",
+      "Whole number, 0 to 20. Server says too many adults",
     );
     expect(screen.getByRole("textbox", { name: /Concerns or constraints/u })).toBeInvalid();
     expect(push).not.toHaveBeenCalled();
@@ -317,6 +323,24 @@ describe("IntakeForm submission", () => {
       await screen.findByRole("heading", { name: "The plan service is busy. Try again shortly." }),
     ).toBeVisible();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("explains a rate limit and lets the household try again", async () => {
+    stubFetch((url) =>
+      url === "/api/places"
+        ? jsonResponse({ places: [DELHI] })
+        : jsonResponse({ error: "Too many requests. Try again in a minute." }, 429),
+    );
+    const user = userEvent.setup();
+    render(<IntakeForm />);
+
+    await choosePlace(user);
+    await user.click(submitButton());
+
+    expect(
+      await screen.findByRole("heading", { name: "Too many requests. Try again in a minute." }),
+    ).toBeVisible();
+    expect(submitButton()).not.toHaveAttribute("aria-busy");
   });
 
   it("reports a network failure and keeps the form for another attempt", async () => {

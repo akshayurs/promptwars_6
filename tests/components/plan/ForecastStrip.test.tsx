@@ -30,7 +30,7 @@ describe("ForecastStrip", () => {
     expect(
       within(table).getByRole("columnheader", { name: "Times the WHO guideline" }),
     ).toBeVisible();
-    const cleanest = within(table).getByRole("cell", { name: "13:00" }).closest("tr")!;
+    const cleanest = within(table).getByRole("rowheader", { name: "13:00" }).closest("tr")!;
     expect(within(cleanest).getByRole("cell", { name: "70" })).toBeVisible();
     expect(within(cleanest).getByRole("cell", { name: "4.7×" })).toBeVisible();
   });
@@ -53,5 +53,21 @@ describe("ForecastStrip", () => {
     expect(within(legend).getByText("Above the guideline")).toBeVisible();
     expect(within(legend).getByText("Over 4× the guideline")).toBeVisible();
     expect(within(legend).getByText("Dashed line: WHO guideline")).toBeVisible();
+    expect(within(legend).getByText("Dotted line: 4× the guideline")).toBeVisible();
+  });
+
+  it("leaves out the heavy-smog line when no hour comes near it", () => {
+    const clean = makeHourly()
+      .slice(0, 3)
+      .map((point) => ({ ...point, pm25: 10 }));
+    const { container } = render(<ForecastStrip hourly={clean} />);
+
+    expect(container.querySelectorAll("line")).toHaveLength(1);
+  });
+
+  it("draws both the guideline and the heavy-smog line when smog is heavy", () => {
+    const { container } = render(<ForecastStrip hourly={makeHourly()} />);
+
+    expect(container.querySelectorAll("line")).toHaveLength(2);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useId, useState, type ReactElement } from "react";
 
 import { NumberField } from "@/components/intake/NumberField";
 import { SECTION_HEADING } from "@/components/ui/styles";
@@ -49,6 +49,7 @@ const householdNote = ({ rooms, purifiers, pm25 }: PurifierSizerProps): string =
 
 /** Clean-air delivery rate a purifier needs for one room, from its floor area and ceiling. */
 export const PurifierSizer = (props: PurifierSizerProps): ReactElement => {
+  const id = useId();
   const [area, setArea] = useState(DEFAULT_AREA_M2);
   const [ceiling, setCeiling] = useState(String(PURIFIER.defaultCeilingM));
   const areaError = rangeError(area, [PURIFIER.minAreaM2, PURIFIER.maxAreaM2], "m²");
@@ -57,23 +58,27 @@ export const PurifierSizer = (props: PurifierSizerProps): ReactElement => {
     areaError === undefined && ceilingError === undefined
       ? purifierSizing(Number(area), Number(ceiling))
       : null;
+  const problems = [
+    areaError === undefined ? "" : `Floor area: ${areaError}.`,
+    ceilingError === undefined ? "" : `Ceiling height: ${ceilingError}.`,
+  ].filter(Boolean);
   const result = useSettled(
     sizing === null
-      ? "Fix the highlighted size to see the purifier you need."
+      ? `${problems.join(" ")} Then the purifier you need appears here.`
       : `Look for a clean-air delivery rate (CADR, the clean air a purifier delivers) for smoke of at least ${String(sizing.cadrM3PerHour)} m³ an hour (${String(sizing.cadrCfm)} CFM, cubic feet per minute). That gives about ${String(PURIFIER.targetAirChangesPerHour)} complete air changes an hour for this ${String(sizing.roomVolumeM3)} m³ room, as AHAM, the US appliance makers' association, recommends.`,
   );
   return (
     <section
-      aria-labelledby="purifier-title"
+      aria-labelledby={`${id}-title`}
       className="flex flex-col gap-3 rounded-xl border border-line p-4"
     >
-      <h3 id="purifier-title" className={SECTION_HEADING}>
+      <h3 id={`${id}-title`} className={SECTION_HEADING}>
         Size a purifier for a bedroom
       </h3>
       <p className="text-sm text-ink-muted">{householdNote(props)}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <NumberField
-          id="purifier-area"
+          id={`${id}-area`}
           label="Floor area (m²)"
           decimals
           value={area}
@@ -81,7 +86,7 @@ export const PurifierSizer = (props: PurifierSizerProps): ReactElement => {
           {...(areaError === undefined ? {} : { error: areaError })}
         />
         <NumberField
-          id="purifier-ceiling"
+          id={`${id}-ceiling`}
           label="Ceiling height (m)"
           decimals
           value={ceiling}

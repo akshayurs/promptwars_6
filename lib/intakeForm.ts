@@ -1,8 +1,10 @@
-import type { COOKING_FUELS, EXERCISE_TIMES, HEATING_SOURCES, HOME_TYPES } from "@/lib/constants";
-import type { FieldIssues } from "@/lib/client";
-import type { CommuteMode } from "@/lib/labels";
+import type { CommuteMode, CookingFuel, HeatingSource, HomeType } from "@/lib/labels";
+import type { ExerciseTime } from "@/lib/routine";
 import type { Place } from "@/lib/schema/air";
 import { IntakeSchema, type Intake } from "@/lib/schema/intake";
+
+/** Problems keyed by field path ("household.adults"), from the form or the server. */
+export type FieldIssues = Record<string, string>;
 
 /** Raw form state: numbers stay as typed text until validation. */
 export type IntakeFormValues = {
@@ -13,18 +15,18 @@ export type IntakeFormValues = {
   pregnant: string;
   respiratory: string;
   pets: boolean;
-  homeType: (typeof HOME_TYPES)[number];
+  homeType: HomeType;
   rooms: string;
   purifiers: string;
-  heating: (typeof HEATING_SOURCES)[number];
-  cookingFuel: (typeof COOKING_FUELS)[number];
+  heating: HeatingSource;
+  cookingFuel: CookingFuel;
   commuteMode: CommuteMode;
   commuteKm: string;
   commuteDays: string;
   schoolRunMode: CommuteMode;
   schoolRunKm: string;
   schoolRunDays: string;
-  exerciseTime: (typeof EXERCISE_TIMES)[number];
+  exerciseTime: ExerciseTime;
   notes: string;
 };
 
@@ -117,21 +119,25 @@ const toCandidate = (values: IntakeFormValues, place: Place): unknown => ({
 
 export type IntakeValidation = { ok: true; intake: Intake } | { ok: false; errors: FieldIssues };
 
-/** Validates the form with the same schema the server applies; errors are keyed by field path. */
+const PLACE_REQUIRED = "Choose your town or use your current location";
+// Stands in for a missing place so every other field is still checked in the same pass.
+const NO_PLACE: Place = { label: "No place chosen", latitude: 0, longitude: 0 };
+
+/**
+ * Validates the form with the same schema the server applies; errors are keyed by field path and
+ * all of them, the place included, are reported at once.
+ */
 export const validateIntake = (values: IntakeFormValues): IntakeValidation => {
-  if (values.place === null) {
-    return { ok: false, errors: { place: "Choose your town or use your current location" } };
+  const parsed = IntakeSchema.safeParse(toCandidate(values, values.place ?? NO_PLACE));
+  const errors: FieldIssues = values.place === null ? { place: PLACE_REQUIRED } : {};
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      errors[issue.path.map(String).join(".")] ??= issue.message;
+    }
   }
-  const parsed = IntakeSchema.safeParse(toCandidate(values, values.place));
-  if (parsed.success) {
-    return { ok: true, intake: parsed.data };
-  }
-  const errors: FieldIssues = {};
-  for (const issue of parsed.error.issues) {
-    const path = issue.path.map(String).join(".");
-    errors[path] ??= issue.message;
-  }
-  return { ok: false, errors };
+  return parsed.success && values.place !== null
+    ? { ok: true, intake: parsed.data }
+    : { ok: false, errors };
 };
 
 export type EditableKey = Exclude<keyof IntakeFormValues, "place">;

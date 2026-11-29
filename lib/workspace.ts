@@ -67,6 +67,10 @@ const restore = (
 const isOlder = (air: AirSnapshot, than: AirSnapshot): boolean =>
   Date.parse(air.fetchedAt) < Date.parse(than.fetchedAt);
 
+// The server caches air for a while, so a refresh can return the snapshot already shown.
+const isNotNewer = (air: AirSnapshot, than: AirSnapshot): boolean =>
+  Date.parse(air.fetchedAt) <= Date.parse(than.fetchedAt);
+
 const updateWorkspace = (state: StoredWorkspace, action: UpdateAction): StoredWorkspace => {
   switch (action.type) {
     case "refine":
@@ -85,7 +89,7 @@ const updateWorkspace = (state: StoredWorkspace, action: UpdateAction): StoredWo
         ? { ...state, commitments: toggle(state.commitments, action.id) }
         : state;
     case "updateAir":
-      return isOlder(action.air, state.air) ? state : { ...state, air: action.air };
+      return isNotNewer(action.air, state.air) ? state : { ...state, air: action.air };
   }
 };
 

@@ -54,7 +54,7 @@ describe("PlanSummary with a plan", () => {
     expect(within(air).getByText("Very unhealthy")).toBeVisible();
     expect(within(air).getByText(/PM2\.5 87\.3 µg\/m³\./u)).toBeVisible();
     expect(
-      within(air).getByText(/Best time outdoors 13:00–15:00; stay in 19:00–21:00\./u),
+      within(air).getByText(/Best time outdoors 13:00–15:00 tomorrow; stay in 19:00–21:00\./u),
     ).toBeVisible();
   });
 

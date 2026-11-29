@@ -1,3 +1,4 @@
+import { LIMITS } from "@/lib/constants";
 import { FIELD_PATHS, type EditableKey } from "@/lib/intakeForm";
 import { GROUP_LABELS } from "@/lib/labels";
 
@@ -12,13 +13,33 @@ export const FIELD_LABELS: Record<EditableKey | "place", string> = {
   heating: "Main heating in winter",
   cookingFuel: "Main cooking fuel",
   commuteMode: "Work or college commute",
-  commuteKm: "One way (km)",
-  commuteDays: "Days a week",
+  commuteKm: "Commute, one way (km)",
+  commuteDays: "Commute days a week",
   schoolRunMode: "School run",
   schoolRunKm: "School run, one way (km)",
   schoolRunDays: "School days a week",
   exerciseTime: "Usual outdoor exercise",
   notes: "Concerns or constraints (optional)",
+};
+
+const wholeNumber = (min: number, max: number): string =>
+  `Whole number, ${String(min)} to ${String(max)}.`;
+const PEOPLE = wholeNumber(0, LIMITS.maxPeoplePerGroup);
+const DAYS = wholeNumber(1, LIMITS.daysPerWeek);
+
+/** The accepted range of every numeric field, stated before anyone types (the schema enforces it). */
+export const FIELD_HINTS: Partial<Record<EditableKey, string>> = {
+  adults: PEOPLE,
+  children: PEOPLE,
+  olderAdults: PEOPLE,
+  pregnant: wholeNumber(0, LIMITS.maxPregnant),
+  respiratory: PEOPLE,
+  rooms: wholeNumber(1, LIMITS.maxRooms),
+  purifiers: wholeNumber(0, LIMITS.maxPurifiers),
+  commuteKm: `Up to ${String(LIMITS.maxCommuteKm)} km.`,
+  commuteDays: DAYS,
+  schoolRunKm: `Up to ${String(LIMITS.maxSchoolRunKm)} km.`,
+  schoolRunDays: DAYS,
 };
 
 const LABEL_BY_PATH = new Map<string, string>([

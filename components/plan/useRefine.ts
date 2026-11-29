@@ -5,12 +5,15 @@ import { useState } from "react";
 import { usePendingRequest, type PendingRequest } from "@/components/usePendingRequest";
 import { requestRefinement } from "@/lib/client";
 import { LIMITS } from "@/lib/constants";
-import type { StoredWorkspace } from "@/lib/schema/workspace";
+import { PLAN_LONG_WAIT } from "@/lib/messages";
+import { RefineRequestSchema } from "@/lib/schema/api";
+import type { Intake } from "@/lib/schema/intake";
+import type { Plan } from "@/lib/schema/plan";
 import type { WorkspaceAction } from "@/lib/workspace";
 
 const PENDING_TEXTS = {
   pending: "Updating your plan with the latest air data…",
-  longWait: "Still working. This usually takes 15 to 30 seconds.",
+  longWait: PLAN_LONG_WAIT,
   cancelled: "Update cancelled. Your plan is unchanged.",
 };
 
@@ -26,7 +29,7 @@ export type Refinement = {
 
 /** Sends a follow-up request, applies the revised plan, and offers one-step undo. */
 export const useRefine = (
-  workspace: StoredWorkspace,
+  { intake, plan }: { intake: Intake; plan: Plan },
   dispatch: (action: WorkspaceAction) => void,
 ): Refinement => {
   const [error, setError] = useState("");
@@ -41,12 +44,12 @@ export const useRefine = (
 
   const send = async (instruction: string): Promise<boolean> => {
     setNotice("");
-    if (instruction.trim().length < LIMITS.minInstructionChars) {
+    // The same rule the server applies to the instruction.
+    if (!RefineRequestSchema.shape.instruction.safeParse(instruction).success) {
       return fail(`Write at least ${String(LIMITS.minInstructionChars)} characters.`);
     }
     setError("");
     const signal = pending.begin();
-    const { intake, plan } = workspace;
     const result = await requestRefinement({ intake, plan, instruction }, signal);
     if (!pending.settle(signal)) {
       return false;

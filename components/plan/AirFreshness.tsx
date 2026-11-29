@@ -1,56 +1,61 @@
-import type { ReactElement } from "react";
+"use client";
+
+import type { ReactElement, RefObject } from "react";
 
 import { ageText, minutesSince, STALE_AFTER_MINUTES } from "@/components/plan/freshness";
 import type { AirRefresh } from "@/components/plan/useAirRefresh";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import type { StoredWorkspace } from "@/lib/schema/workspace";
+import { useNow } from "@/components/useNow";
 
-type AirFreshnessProps = { workspace: StoredWorkspace; refresh: AirRefresh; now: number };
+type AirFreshnessProps = {
+  fetchedAt: string;
+  planWrittenAt: string | undefined;
+  refresh: AirRefresh;
+  /** The always-present "Refresh air data" button, which keeps focus once this banner goes. */
+  refreshButton: RefObject<HTMLButtonElement | null>;
+};
 
-/** When the plan was written, if that was before the air data now shown. */
-const writtenBeforeAir = ({ planWrittenAt, air }: StoredWorkspace): string | null =>
-  planWrittenAt !== undefined && Date.parse(planWrittenAt) < Date.parse(air.fetchedAt)
-    ? planWrittenAt
-    : null;
-
-/** Warns when the air data is old, and when the plan text was written for older air. */
+/**
+ * Warns when the air data is old, and when the plan text was written for older air. The status
+ * container stays mounted, so a warning that appears while the page is open is announced.
+ */
 export const AirFreshness = ({
-  workspace,
+  fetchedAt,
+  planWrittenAt,
   refresh,
-  now,
-}: AirFreshnessProps): ReactElement | null => {
-  const { air } = workspace;
-  const stale = minutesSince(air.fetchedAt, now) > STALE_AFTER_MINUTES;
-  const writtenAt = writtenBeforeAir(workspace);
-  if (!stale && writtenAt === null) {
-    return null;
-  }
+  refreshButton,
+}: AirFreshnessProps): ReactElement => {
+  const now = useNow();
+  const stale = minutesSince(fetchedAt, now) > STALE_AFTER_MINUTES;
+  const writtenBeforeAir =
+    planWrittenAt !== undefined && Date.parse(planWrittenAt) < Date.parse(fetchedAt);
   return (
-    <div className="flex flex-col gap-3">
+    <div role="status" className="flex flex-col gap-3">
       {stale ? (
         <Alert tone="warning" title="This air data may be out of date" live={false}>
           <p>
-            It was fetched {ageText(air.fetchedAt, now)}. Smog changes hour by hour, so get the
-            latest before you plan time outside.
+            It was fetched {ageText(fetchedAt, now)}. Smog changes hour by hour, so get the latest
+            before you plan time outside.
           </p>
           <Button
             variant="secondary"
             className="mt-2"
-            busy={refresh.pending.busy}
-            busyLabel="Refreshing…"
-            onClick={refresh.refresh}
+            onClick={() => {
+              refreshButton.current?.focus();
+              refresh.refresh();
+            }}
           >
             Get the latest air data
           </Button>
         </Alert>
       ) : null}
-      {writtenAt === null ? null : (
+      {writtenBeforeAir ? (
         <Alert tone="info" live={false}>
-          This plan was written {ageText(writtenAt, now)}, before the latest air data. The air card
-          and exposure notes are current; ask a what-if to rewrite the plan for them.
+          This plan was written {ageText(planWrittenAt, now)}, before the latest air data. The air
+          card and exposure notes are current; ask a what-if to rewrite the plan for them.
         </Alert>
-      )}
+      ) : null}
     </div>
   );
 };

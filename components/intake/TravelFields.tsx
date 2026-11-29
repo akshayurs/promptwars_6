@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 
+import type { EditableKey } from "@/lib/intakeForm";
 import { COMMUTE_MODE_OPTIONS, EXERCISE_LABELS, optionsOf } from "@/lib/labels";
 
 import { EnumSelect } from "./EnumSelect";
@@ -8,63 +9,48 @@ import { NumberField } from "./NumberField";
 
 const EXERCISE_OPTIONS = optionsOf(EXERCISE_LABELS);
 
-const CommuteFields = ({ values, errors, setValue }: FieldGroupProps): ReactElement => (
-  <>
-    <EnumSelect
-      {...bind("commuteMode", errors)}
-      options={COMMUTE_MODE_OPTIONS}
-      value={values.commuteMode}
-      onSelect={(value) => {
-        setValue("commuteMode", value);
-      }}
-    />
-    {values.commuteMode === "none" ? null : (
-      <div className="grid grid-cols-2 gap-4">
-        <NumberField
-          {...bind("commuteKm", errors)}
-          decimals
-          value={values.commuteKm}
-          onChange={(value) => {
-            setValue("commuteKm", value);
-          }}
-        />
-        <NumberField
-          {...bind("commuteDays", errors)}
-          value={values.commuteDays}
-          onChange={(value) => {
-            setValue("commuteDays", value);
-          }}
-        />
-      </div>
-    )}
-  </>
-);
+type Trip = {
+  mode: "commuteMode" | "schoolRunMode";
+  km: "commuteKm" | "schoolRunKm";
+  days: "commuteDays" | "schoolRunDays";
+};
 
-const SchoolRunFields = ({ values, errors, setValue }: FieldGroupProps): ReactElement => (
+const TRIPS: readonly Trip[] = [
+  { mode: "commuteMode", km: "commuteKm", days: "commuteDays" },
+  { mode: "schoolRunMode", km: "schoolRunKm", days: "schoolRunDays" },
+];
+
+/** One regular trip: its mode, then distance and frequency once a mode is chosen. */
+const TripFields = ({
+  trip,
+  values,
+  errors,
+  setValue,
+}: FieldGroupProps & { trip: Trip }): ReactElement => (
   <>
     <EnumSelect
-      {...bind("schoolRunMode", errors)}
+      {...bind(trip.mode, errors)}
       options={COMMUTE_MODE_OPTIONS}
-      value={values.schoolRunMode}
+      value={values[trip.mode]}
       onSelect={(value) => {
-        setValue("schoolRunMode", value);
+        setValue(trip.mode, value);
       }}
     />
-    {values.schoolRunMode === "none" ? null : (
+    {values[trip.mode] === "none" ? null : (
       <div className="grid grid-cols-2 gap-4">
         <NumberField
-          {...bind("schoolRunKm", errors)}
+          {...bind(trip.km, errors)}
           decimals
-          value={values.schoolRunKm}
+          value={values[trip.km]}
           onChange={(value) => {
-            setValue("schoolRunKm", value);
+            setValue(trip.km, value);
           }}
         />
         <NumberField
-          {...bind("schoolRunDays", errors)}
-          value={values.schoolRunDays}
+          {...bind(trip.days, errors)}
+          value={values[trip.days]}
           onChange={(value) => {
-            setValue("schoolRunDays", value);
+            setValue(trip.days, value);
           }}
         />
       </div>
@@ -74,8 +60,9 @@ const SchoolRunFields = ({ values, errors, setValue }: FieldGroupProps): ReactEl
 
 const Travel = (props: FieldGroupProps): ReactElement => (
   <div className="grid gap-4 sm:grid-cols-2">
-    <CommuteFields {...props} />
-    <SchoolRunFields {...props} />
+    {TRIPS.map((trip) => (
+      <TripFields key={trip.mode} trip={trip} {...props} />
+    ))}
     <EnumSelect
       {...bind("exerciseTime", props.errors)}
       options={EXERCISE_OPTIONS}
@@ -87,13 +74,10 @@ const Travel = (props: FieldGroupProps): ReactElement => (
   </div>
 );
 
-/** Daily trips and outdoor time: the biggest levers on both exposure and emissions. */
-export const TravelFields = memoGroup(Travel, [
-  "commuteMode",
-  "commuteKm",
-  "commuteDays",
-  "schoolRunMode",
-  "schoolRunKm",
-  "schoolRunDays",
+const TRAVEL_KEYS: readonly EditableKey[] = [
+  ...TRIPS.flatMap((trip) => [trip.mode, trip.km, trip.days]),
   "exerciseTime",
-]);
+];
+
+/** Daily trips and outdoor time: the biggest levers on both exposure and emissions. */
+export const TravelFields = memoGroup(Travel, TRAVEL_KEYS);

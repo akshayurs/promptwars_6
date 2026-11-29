@@ -3,9 +3,9 @@ import type { ReactElement, ReactNode } from "react";
 import { AqiBadge } from "@/components/plan/AqiBadge";
 import { TallyLines } from "@/components/plan/ImpactTally";
 import { CARD_PADDED, SECTION_HEADING } from "@/components/ui/styles";
-import { summarizeAir, windowRange } from "@/lib/air/describe";
+import { summarizeAir } from "@/lib/air/describe";
 import { swapImpact } from "@/lib/impact";
-import { GROUP_LABELS } from "@/lib/labels";
+import { GROUP_LABELS, windowWhen } from "@/lib/labels";
 import { orderFromNow } from "@/lib/routine";
 import type { Swap } from "@/lib/schema/plan";
 import type { StoredWorkspace } from "@/lib/schema/workspace";
@@ -66,7 +66,7 @@ const AirToday = ({ air }: Pick<StoredWorkspace, "air">): ReactElement => {
         US AQI {air.current.usAqi} <AqiBadge usAqi={air.current.usAqi} />, PM2.5 {air.current.pm25}{" "}
         µg/m³.
         {windows
-          ? ` Best time outdoors ${windowRange(windows.cleanest)}; stay in ${windowRange(windows.worst)}.`
+          ? ` Best time outdoors ${windowWhen(windows.cleanest, air.current.time)}; stay in ${windowWhen(windows.worst, air.current.time)}.`
           : ""}
       </p>
     </Block>

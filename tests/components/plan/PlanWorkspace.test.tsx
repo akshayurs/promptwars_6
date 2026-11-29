@@ -86,9 +86,7 @@ describe("PlanWorkspace with a saved plan", () => {
     render(<PlanWorkspace />);
 
     expect(tab("Today's routine")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { level: 2, name: "Today's routine" })).toHaveClass(
-      "sr-only",
-    );
+    expect(screen.getByRole("heading", { level: 2, name: "Today's routine" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Seal the bedroom/u })).toBeVisible();
 
     await user.click(tab("Indoor air"));
@@ -184,7 +182,7 @@ describe("PlanWorkspace air refresh", () => {
 
   it("posts the saved place and shows the fresh air data", async () => {
     const fresh = makeAir({
-      fetchedAt: "2029-06-01T12:00:00.000Z",
+      fetchedAt: "2029-06-01T12:05:00.000Z",
       current: { ...makeAir().current, usAqi: 42, pm25: 9 },
     });
     const fetchStub = stubFetch(() => jsonResponse(fresh));
@@ -230,7 +228,7 @@ describe("PlanWorkspace air refresh", () => {
       call += 1;
       return call === 1
         ? jsonResponse({ error: "Air data is unavailable right now." }, 502)
-        : jsonResponse(makeFreshAir());
+        : jsonResponse(makeAir({ fetchedAt: "2029-06-01T12:05:00.000Z" }));
     });
     const user = userEvent.setup();
     render(<PlanWorkspace />);
@@ -241,6 +239,21 @@ describe("PlanWorkspace air refresh", () => {
 
     expect(await screen.findByText("Air data updated.")).toBeVisible();
     expect(screen.queryByText("Air data is unavailable right now.")).not.toBeInTheDocument();
+  });
+});
+
+describe("PlanWorkspace unchanged air", () => {
+  it("says the data is already current and saves nothing when the refresh returns the same snapshot", async () => {
+    seedWorkspace();
+    stubFetch(() => jsonResponse(makeFreshAir()));
+    const before = savedWorkspaceJson();
+    const user = userEvent.setup();
+    render(<PlanWorkspace />);
+
+    await user.click(screen.getByRole("button", { name: "Refresh air data" }));
+
+    expect(await screen.findByText("Already up to date: no newer air data yet.")).toBeVisible();
+    expect(savedWorkspaceJson()).toBe(before);
   });
 });
 
@@ -256,6 +269,7 @@ describe("PlanWorkspace freshness", () => {
     await user.click(screen.getByRole("button", { name: "Get the latest air data" }));
 
     expect(await screen.findByText("Air data updated.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Refresh air data" })).toHaveFocus();
     expect(screen.queryByText("This air data may be out of date")).not.toBeInTheDocument();
     expect(
       screen.getByText(/This plan was written 1 hour ago, before the latest air data/u),

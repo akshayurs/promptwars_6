@@ -36,6 +36,10 @@ export const useAirRefresh = (
       setMessage(result.message);
       return;
     }
+    if (result.value.fetchedAt === workspace.air.fetchedAt) {
+      setMessage("Already up to date: no newer air data yet.");
+      return;
+    }
     dispatch({ type: "updateAir", air: result.value });
     setMessage("Air data updated.");
   };

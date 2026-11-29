@@ -2,8 +2,10 @@
 
 import { useCallback, useRef, useState, type ReactElement, type ReactNode } from "react";
 
+import { SavedPlanNotice } from "@/components/SavedPlanNotice";
 import { Button } from "@/components/ui/Button";
 import { TextAreaField } from "@/components/ui/Field";
+import { LoadingPlaceholder } from "@/components/ui/LoadingPlaceholder";
 import { CARD_PADDED, SECTION_HEADING } from "@/components/ui/styles";
 import type { PendingRequest } from "@/components/usePendingRequest";
 import { useWorkspace } from "@/components/useWorkspace";
@@ -114,14 +116,22 @@ const Form = ({ initial, dispatch }: FormProps): ReactElement => {
 
 /**
  * Intake: where the household lives and how it lives; submits to the plan generator. A saved plan's
- * answers fill the form, so a new plan only needs the details that changed.
+ * answers fill the form, so a new plan only needs the details that changed. Until the browser store
+ * has loaded, a placeholder holds the space, so the form mounts once with the right values.
  */
 export const IntakeForm = (): ReactElement => {
-  const { workspace, dispatch } = useWorkspace();
+  const { status, workspace, dispatch } = useWorkspace();
+  if (status === "loading") {
+    return <LoadingPlaceholder label="the form" className="min-h-[120rem]" />;
+  }
   const saved = workspace?.intake ?? null;
-  return saved === null ? (
-    <Form key="blank" initial={INITIAL_VALUES} dispatch={dispatch} />
-  ) : (
-    <Form key="saved" initial={valuesFromIntake(saved)} dispatch={dispatch} />
+  return (
+    <>
+      {saved === null ? null : <SavedPlanNotice placeLabel={saved.place.label} />}
+      <Form
+        initial={saved === null ? INITIAL_VALUES : valuesFromIntake(saved)}
+        dispatch={dispatch}
+      />
+    </>
   );
 };

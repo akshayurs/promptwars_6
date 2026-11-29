@@ -41,9 +41,10 @@ export const SwapsImpact = ({ swaps, committed, onToggle }: SwapsImpactProps): R
     {swaps.map((swap) => (
       <li key={swap.id} className="flex flex-col gap-2 rounded-xl border border-line p-4">
         <h3 className="flex flex-wrap items-center gap-2 font-semibold">
+          <span className="sr-only">Swap </span>
           <span className="text-ink-muted line-through decoration-1">{swap.current}</span>
           <ArrowRightIcon className="size-4 text-ink-muted" />
-          <span className="sr-only">instead, </span>
+          <span className="sr-only"> for </span>
           {swap.alternative}
         </h3>
         <p>{swap.why}</p>

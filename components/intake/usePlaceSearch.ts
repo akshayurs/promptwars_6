@@ -30,10 +30,17 @@ const GEOLOCATION_OPTIONS: PositionOptions = {
   maximumAge: 600_000,
 };
 
-const GEOLOCATION_ERRORS: Record<number, string> = {
-  1: "Location permission was denied. Search for your town instead.",
-  2: "Your location is unavailable right now. Search for your town instead.",
-  3: "Finding your location took too long. Search for your town instead.",
+const geolocationMessage = (error: GeolocationPositionError): string => {
+  switch (error.code) {
+    case error.PERMISSION_DENIED:
+      return "Location permission was denied. Search for your town instead.";
+    case error.POSITION_UNAVAILABLE:
+      return "Your location is unavailable right now. Search for your town instead.";
+    case error.TIMEOUT:
+      return "Finding your location took too long. Search for your town instead.";
+    default:
+      return "Your location is unavailable.";
+  }
 };
 
 const foundMessage = (count: number): string => {
@@ -95,7 +102,7 @@ export const usePlaceSearch = (): PlaceSearch => {
         onFound(currentLocation(coords));
       },
       (error) => {
-        setMessage(GEOLOCATION_ERRORS[error.code] ?? "Your location is unavailable.");
+        setMessage(geolocationMessage(error));
       },
       GEOLOCATION_OPTIONS,
     );

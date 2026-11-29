@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 
 import { usePendingRequest, type PendingRequest } from "@/components/usePendingRequest";
-import { requestPlan, type FieldIssues } from "@/lib/client";
-import { validateIntake, type IntakeFormValues } from "@/lib/intakeForm";
+import { requestPlan } from "@/lib/client";
+import { validateIntake, type FieldIssues, type IntakeFormValues } from "@/lib/intakeForm";
+import { PLAN_LONG_WAIT } from "@/lib/messages";
 import type { WorkspaceAction } from "@/lib/workspace";
 
 const PENDING_TEXTS = {
   pending: "Reading live air data and writing your plan…",
-  longWait: "Still working. Plans usually take 15 to 30 seconds.",
+  longWait: PLAN_LONG_WAIT,
   cancelled: "Plan request cancelled.",
 };
 

@@ -78,11 +78,15 @@ describe("workspaceReducer", () => {
     expect(workspaceReducer(state, { type: "updateAir", air })).toEqual({ ...state, air });
   });
 
-  it("ignores a refreshed snapshot older than the air already shown", () => {
-    const state = makeWorkspace();
-    const older = makeAir({ fetchedAt: "2029-06-01T09:00:00.000Z" });
-    expect(workspaceReducer(state, { type: "updateAir", air: older })).toBe(state);
-  });
+  it.each(["2029-06-01T09:00:00.000Z", "2029-06-01T10:30:00.000Z"])(
+    "keeps the same state for a refreshed snapshot fetched at %s, no newer than the one shown",
+    (fetchedAt) => {
+      const state = makeWorkspace();
+      expect(workspaceReducer(state, { type: "updateAir", air: makeAir({ fetchedAt }) })).toBe(
+        state,
+      );
+    },
+  );
 
   it("keeps newer air when a refinement lands after a refresh, and dates the new plan", () => {
     const state = makeWorkspace({ air: makeAir({ fetchedAt: "2029-06-01T12:00:00.000Z" }) });

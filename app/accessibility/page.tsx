@@ -8,6 +8,7 @@ import { PAGE_TITLES } from "@/lib/messages";
 export const metadata: Metadata = { title: PAGE_TITLES.accessibility };
 
 const ISSUES_URL = "https://github.com/akshayurs/promptwars_6/issues";
+const LAST_REVIEWED = "29 November 2026";
 
 export default function AccessibilityPage(): ReactElement {
   return (
@@ -17,12 +18,18 @@ export default function AccessibilityPage(): ReactElement {
         <PageHeading>{PAGE_TITLES.accessibility}</PageHeading>
       </header>
       <section className={`${CARD_PADDED} flex flex-col gap-3 leading-relaxed`}>
-        <h2 className={SECTION_HEADING}>What we aim for</h2>
+        <h2 className={SECTION_HEADING}>Conformance status</h2>
+        <p>
+          ClearAir <strong>partially conforms</strong> to WCAG 2.2 level AA: most of it meets the
+          standard, with the exceptions listed under known limitations. This statement was last
+          reviewed on {LAST_REVIEWED}.
+        </p>
+        <h3 className="font-semibold">What we aim for</h3>
         <p>
           ClearAir aims to meet WCAG 2.2 level AA. You can use it with a keyboard alone, with a
           screen reader, zoomed to 400%, in dark mode or with your system&apos;s high-contrast
-          colours. Charts always have a table with the same numbers, and colour is never the only
-          way information is shown.
+          colours. Charts always have a table with the same numbers, and the chart marks its
+          thresholds with lines as well as colour.
         </p>
       </section>
       <section className={`${CARD_PADDED} flex flex-col gap-3 leading-relaxed`}>

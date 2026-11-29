@@ -1,4 +1,5 @@
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from "@/lib/constants";
+
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 

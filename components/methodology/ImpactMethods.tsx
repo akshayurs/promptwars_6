@@ -28,7 +28,7 @@ export const ImpactMethods = (): ReactElement => (
         petrol-car comparison uses the calculated figure only.
       </p>
       <DataTable
-        caption="Emission factors per passenger-kilometre"
+        caption="Emission factors per kilometre travelled: per passenger for shared transport, per vehicle for private vehicles"
         headers={["Mode", "kg CO₂e per km", "Street-level exhaust", "Source"]}
         rows={factorRows}
       />

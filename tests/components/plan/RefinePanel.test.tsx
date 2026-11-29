@@ -28,7 +28,13 @@ const refined = (reply?: string): ReturnType<typeof makePlanResponse> =>
 const Harness = (): ReactElement | null => {
   const { workspace, dispatch } = useWorkspace();
   return workspace === null ? null : (
-    <RefinePanel workspace={workspace} summary={summarizeAir(workspace.air)} dispatch={dispatch} />
+    <RefinePanel
+      intake={workspace.intake}
+      plan={workspace.plan}
+      canUndo={workspace.previous !== null}
+      summary={summarizeAir(workspace.air)}
+      dispatch={dispatch}
+    />
   );
 };
 

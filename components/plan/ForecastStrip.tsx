@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { memo, type ReactElement } from "react";
 
 import { ChevronDownIcon } from "@/components/ui/Icons";
 import { guidelineMultiple } from "@/lib/air/describe";
@@ -13,10 +13,12 @@ const MIN_BAR = 3;
 /** Above this many times the WHO guideline an hour is drawn as heavy smog. */
 const HEAVY_MULTIPLE = 4;
 
+// "above" is a light tint and "heavy" a solid dark fill, so the two differ by lightness (3:1 or
+// more), not by hue alone; a dotted line also marks where heavy smog starts.
 const TONES = {
   within: "fill-success/80",
-  above: "fill-warning/70",
-  heavy: "fill-danger/70",
+  above: "fill-warning/40",
+  heavy: "fill-danger",
 } as const;
 
 const toneOf = (pm25: number): keyof typeof TONES => {
@@ -50,6 +52,10 @@ const Legend = (): ReactElement => (
       <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-ink" />
       Dashed line: WHO guideline
     </li>
+    <li className="flex items-center gap-1.5">
+      <span aria-hidden="true" className="w-4 border-t-2 border-dotted border-ink" />
+      Dotted line: {HEAVY_MULTIPLE}× the guideline
+    </li>
   </ul>
 );
 
@@ -71,7 +77,9 @@ const ForecastTable = ({ hourly }: { hourly: readonly HourlyAir[] }): ReactEleme
       <tbody>
         {hourly.map((point) => (
           <tr key={point.time} className="border-t border-line">
-            <td>{clockOf(point.time)}</td>
+            <th scope="row" className="font-normal">
+              {clockOf(point.time)}
+            </th>
             <td>{point.pm25}</td>
             <td>{guidelineMultiple(point.pm25, "pm25")}×</td>
           </tr>
@@ -81,12 +89,26 @@ const ForecastTable = ({ hourly }: { hourly: readonly HourlyAir[] }): ReactEleme
   </details>
 );
 
-/** Next 24 hours of PM2.5 as bars against the WHO line, with the same numbers in a table. */
-export const ForecastStrip = ({
+type LineProps = { y: number; width: number; dash: string };
+
+const Threshold = ({ y, width, dash }: LineProps): ReactElement => (
+  <line
+    x1={0}
+    x2={width}
+    y1={y}
+    y2={y}
+    strokeDasharray={dash}
+    vectorEffect="non-scaling-stroke"
+    className="stroke-ink"
+  />
+);
+
+/** Next 24 hours of PM2.5 as bars against the WHO lines, with the same numbers in a table. */
+export const ForecastStrip = memo(function ForecastStrip({
   hourly,
 }: {
   hourly: readonly HourlyAir[];
-}): ReactElement | null => {
+}): ReactElement | null {
   const first = hourly[0];
   const last = hourly.at(-1);
   if (first === undefined || last === undefined) {
@@ -94,6 +116,8 @@ export const ForecastStrip = ({
   }
   const peak = Math.max(...hourly.map((point) => point.pm25), WHO_GUIDELINES.pm25);
   const guidelineY = PERCENT - barHeight(WHO_GUIDELINES.pm25, peak);
+  // Drawn only when the chart reaches heavy smog; otherwise it would sit above the bars.
+  const heavyY = PERCENT - Math.round(((WHO_GUIDELINES.pm25 * HEAVY_MULTIPLE) / peak) * PERCENT);
   const width = hourly.length * BAR_WIDTH;
   return (
     <div className="flex flex-col gap-2">
@@ -118,15 +142,8 @@ export const ForecastStrip = ({
             />
           );
         })}
-        <line
-          x1={0}
-          x2={width}
-          y1={guidelineY}
-          y2={guidelineY}
-          strokeDasharray="4 3"
-          vectorEffect="non-scaling-stroke"
-          className="stroke-ink"
-        />
+        <Threshold y={guidelineY} width={width} dash="4 3" />
+        {heavyY < 0 ? null : <Threshold y={heavyY} width={width} dash="1 2" />}
       </svg>
       <div aria-hidden="true" className="flex justify-between text-xs text-ink-muted">
         <span>{clockOf(first.time)}</span>
@@ -136,4 +153,4 @@ export const ForecastStrip = ({
       <ForecastTable hourly={hourly} />
     </div>
   );
-};
+});

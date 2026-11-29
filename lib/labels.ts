@@ -6,11 +6,16 @@ import {
   type HOME_TYPES,
   type HOUSEHOLD_GROUPS,
 } from "@/lib/constants";
+import { windowRange, type AirWindow } from "@/lib/air/describe";
 import { EMISSION_FACTORS } from "@/lib/emissionFactors";
+import { hourOf, hourOfClock } from "@/lib/localTime";
 
 type Labels<T extends readonly string[]> = Record<T[number], string>;
 
 export type CommuteMode = (typeof COMMUTE_MODES)[number];
+export type HomeType = (typeof HOME_TYPES)[number];
+export type HeatingSource = (typeof HEATING_SOURCES)[number];
+export type CookingFuel = (typeof COOKING_FUELS)[number];
 
 /** Display name of a trip mode; "none" means the household makes no such trip. */
 export const commuteModeLabel = (mode: CommuteMode): string =>
@@ -73,3 +78,10 @@ export const optionsOf = <K extends string>(
   labels: Record<K, string>,
 ): Array<{ value: K; label: string }> =>
   (Object.entries(labels) as Array<[K, string]>).map(([value, label]) => ({ value, label }));
+
+/**
+ * "13:00–15:00", with " tomorrow" when the window starts before the current local hour: the
+ * forecast runs 24 hours from now, so an earlier clock time falls on the next day.
+ */
+export const windowWhen = (window: AirWindow, localNow: string): string =>
+  `${windowRange(window)}${hourOfClock(window.start) < hourOf(localNow) ? " tomorrow" : ""}`;

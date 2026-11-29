@@ -1,4 +1,5 @@
 import { STORAGE_KEY } from "@/lib/constants";
+import { systemClock, type Clock } from "@/lib/dates";
 import { browserStorage, clearWorkspace, loadWorkspace, saveWorkspace } from "@/lib/storage";
 import { workspaceReducer, type WorkspaceAction, type WorkspaceState } from "@/lib/workspace";
 
@@ -37,15 +38,14 @@ const stamped = (workspace: WorkspaceState, now: Date): WorkspaceState =>
  */
 export const createWorkspaceStore = (
   storage: () => Storage | null,
-  clock: () => Date = () => new Date(),
+  clock: Clock = systemClock,
 ): WorkspaceStore => {
   let snapshot: ReadySnapshot | null = null;
   const listeners = new Set<() => void>();
-
   const current = (): ReadySnapshot => {
     snapshot ??= {
       status: "ready",
-      workspace: loadWorkspace(storage(), clock().getTime()),
+      workspace: loadWorkspace(storage(), clock),
       saveFailed: false,
     };
     return snapshot;
@@ -55,21 +55,26 @@ export const createWorkspaceStore = (
       listener();
     });
   };
+  // One window listener for the whole store: another tab's write is parsed once, then every
+  // subscriber is told, whatever their number.
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === STORAGE_KEY || event.key === null) {
+      snapshot = null;
+      notify();
+    }
+  };
 
   return {
     subscribe: (listener) => {
+      if (listeners.size === 0) {
+        window.addEventListener("storage", onStorage);
+      }
       listeners.add(listener);
-      // Another tab wrote or cleared the workspace: its copy wins.
-      const onStorage = (event: StorageEvent): void => {
-        if (event.key === STORAGE_KEY || event.key === null) {
-          snapshot = null;
-          listener();
-        }
-      };
-      window.addEventListener("storage", onStorage);
       return () => {
         listeners.delete(listener);
-        window.removeEventListener("storage", onStorage);
+        if (listeners.size === 0) {
+          window.removeEventListener("storage", onStorage);
+        }
       };
     },
     getSnapshot: current,

@@ -52,6 +52,7 @@ describe("ImpactTally", () => {
     );
 
     expect(screen.getByText("702 kg CO₂e a year added")).toBeVisible();
+    expect(screen.getByText(/adding as much as 4280 km in a petrol car\./u)).toBeVisible();
   });
 
   it("uses the singular for one chosen indoor fix", () => {

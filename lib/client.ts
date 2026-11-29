@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { API } from "@/lib/constants";
 import { AirSnapshotSchema, type AirSnapshot, type Place } from "@/lib/schema/air";
 import {
   PlacesResponseSchema,
@@ -8,8 +9,7 @@ import {
   type PlanResponse,
   type RefineRequest,
 } from "@/lib/schema/api";
-
-export type FieldIssues = Record<string, string>;
+import type { FieldIssues } from "@/lib/intakeForm";
 
 export type ApiResult<T> =
   { ok: true; value: T } | { ok: false; message: string; issues: FieldIssues };
@@ -36,6 +36,20 @@ const readFailure = (payload: unknown): ApiResult<never> => {
   return failure(body.data.error, issues);
 };
 
+// The server gives up on a model call after API.requestTimeoutMs; the browser waits a little longer
+// so the server's own timeout message arrives, but never forever on a stalled connection.
+const CLIENT_DEADLINE_MS = API.requestTimeoutMs + 15_000;
+
+const networkFailure = (error: unknown): ApiResult<never> => {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "TimeoutError") {
+    return failure("The server took too long to answer. Please try again.");
+  }
+  return failure(
+    name === "AbortError" ? "The request was cancelled." : "Network error. Check your connection.",
+  );
+};
+
 const postJson = async <T>(
   url: string,
   { body, schema, signal }: { body: unknown; schema: z.ZodType<T>; signal: AbortSignal },
@@ -46,13 +60,10 @@ const postJson = async <T>(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(CLIENT_DEADLINE_MS)]),
     });
   } catch (error) {
-    const cancelled = error instanceof Error && error.name === "AbortError";
-    return failure(
-      cancelled ? "The request was cancelled." : "Network error. Check your connection.",
-    );
+    return networkFailure(error);
   }
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {

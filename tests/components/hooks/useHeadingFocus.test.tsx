@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 
-import { NavigationMemory, useHeadingFocus } from "@/components/useHeadingFocus";
+import { NavigationMemory } from "@/components/NavigationMemory";
+import { useHeadingFocus } from "@/components/useHeadingFocus";
 
 const entry = (url: string): PerformanceEntry => ({
   name: url,
@@ -32,6 +33,12 @@ const landedOn = (path: string): void => {
 afterEach(() => {
   window.history.pushState({}, "", "/");
 });
+
+const Section = (): ReactElement => (
+  <section id="emissions" tabIndex={-1} aria-label="Emissions">
+    Section body
+  </section>
+);
 
 describe("useHeadingFocus", () => {
   it("leaves focus alone on the page the browser loaded directly", () => {
@@ -90,5 +97,64 @@ describe("useHeadingFocus", () => {
     );
 
     expect(heading()).not.toHaveFocus();
+  });
+
+  it("focuses the linked section, not the heading, when the address has a fragment", () => {
+    window.history.pushState({}, "", "/methodology#emissions");
+    landedOn("/plan");
+
+    render(
+      <>
+        <Page />
+        <Section />
+      </>,
+    );
+
+    expect(screen.getByRole("region", { name: "Emissions" })).toHaveFocus();
+    expect(heading()).not.toHaveFocus();
+  });
+
+  it("ignores a fragment that matches nothing on the page", () => {
+    window.history.pushState({}, "", "/methodology#missing");
+    landedOn("/plan");
+
+    render(<Page />);
+
+    expect(heading()).not.toHaveFocus();
+  });
+
+  it("keeps the restored scroll position after back or forward", () => {
+    landedOn("/plan");
+    window.history.pushState({}, "", "/plan/summary");
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const { rerender } = render(
+      <NavigationMemory>
+        <Page key="summary" />
+      </NavigationMemory>,
+    );
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    rerender(
+      <NavigationMemory>
+        <Page key="back" />
+      </NavigationMemory>,
+    );
+
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    expect(heading()).toHaveFocus();
+  });
+
+  it("stops listening for back/forward once the layout unmounts", () => {
+    const remove = vi.spyOn(window, "removeEventListener");
+    const { unmount } = render(
+      <NavigationMemory>
+        <p>Body</p>
+      </NavigationMemory>,
+    );
+
+    unmount();
+
+    expect(remove).toHaveBeenCalledWith("popstate", expect.any(Function));
   });
 });

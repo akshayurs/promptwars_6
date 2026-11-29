@@ -1,22 +1,25 @@
-import type { ReactElement, ReactNode } from "react";
+"use client";
+
+import { useId, type ReactElement, type ReactNode } from "react";
 
 import { AirStats, Stat } from "@/components/plan/AirStats";
 import { AqiBadge } from "@/components/plan/AqiBadge";
 import { ForecastStrip } from "@/components/plan/ForecastStrip";
 import { Alert } from "@/components/ui/Alert";
+import { ageText } from "@/components/plan/freshness";
 import { WindIcon } from "@/components/ui/Icons";
 import { CARD_PADDED, EYEBROW, SECTION_HEADING } from "@/components/ui/styles";
-import { windowRange, type AirSummary } from "@/lib/air/describe";
+import { useNow } from "@/components/useNow";
+import type { AirSummary } from "@/lib/air/describe";
 import { AQI_CATEGORIES, aqiCategory } from "@/lib/aqi";
 import { OPEN_METEO } from "@/lib/constants";
+import { windowWhen } from "@/lib/labels";
 import { clockOf } from "@/lib/localTime";
 import type { AirSnapshot } from "@/lib/schema/air";
 
 type AirNowCardProps = {
   air: AirSnapshot;
   summary: AirSummary;
-  /** How old the data is, e.g. "Updated 12 min ago". */
-  updated: string;
   actions?: ReactNode;
 };
 
@@ -28,15 +31,21 @@ const HAZARDOUS_FROM =
     0,
   ) + 1;
 
+// Only this label follows the clock, so the minute tick leaves the rest of the card alone.
+const DataAge = ({ fetchedAt }: { fetchedAt: string }): ReactElement => (
+  <>Updated {ageText(fetchedAt, useNow())}.</>
+);
+
 /** Live air for the household's place: AQI, pollutants against WHO, stagnation and windows. */
-export const AirNowCard = ({ air, summary, updated, actions }: AirNowCardProps): ReactElement => {
+export const AirNowCard = ({ air, summary, actions }: AirNowCardProps): ReactElement => {
   const { current } = air;
+  const titleId = useId();
   return (
-    <section aria-labelledby="air-now-title" className={`${CARD_PADDED} flex flex-col gap-4`}>
+    <section aria-labelledby={titleId} className={`${CARD_PADDED} flex flex-col gap-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <p className={EYEBROW}>Air now · {air.place.label}</p>
-          <h2 id="air-now-title" className={SECTION_HEADING}>
+          <h2 id={titleId} className={SECTION_HEADING}>
             US <abbr title="Air Quality Index">AQI</abbr>{" "}
             <span className="text-3xl">{current.usAqi}</span> <AqiBadge usAqi={current.usAqi} />
           </h2>
@@ -60,17 +69,18 @@ export const AirNowCard = ({ air, summary, updated, actions }: AirNowCardProps):
         <dl className="grid gap-3 sm:grid-cols-2">
           <Stat
             label="Cleanest time to be outdoors"
-            value={`${windowRange(summary.windows.cleanest)} · about ${String(summary.windows.cleanest.averagePm25)} µg/m³`}
+            value={`${windowWhen(summary.windows.cleanest, current.time)} · about ${String(summary.windows.cleanest.averagePm25)} µg/m³`}
           />
           <Stat
             label="Smokiest time, stay in"
-            value={`${windowRange(summary.windows.worst)} · about ${String(summary.windows.worst.averagePm25)} µg/m³`}
+            value={`${windowWhen(summary.windows.worst, current.time)} · about ${String(summary.windows.worst.averagePm25)} µg/m³`}
           />
         </dl>
       ) : null}
       <ForecastStrip hourly={air.hourly} />
       <p className="text-xs text-ink-muted">
-        Source: {OPEN_METEO.attribution}. {updated}. Local time {clockOf(current.time)} (
+        Source: {OPEN_METEO.attribution}, modelled for an area roughly 10 to 45 km across, not a
+        street sensor. <DataAge fetchedAt={air.fetchedAt} /> Local time {clockOf(current.time)} (
         {air.timezone}).
       </p>
     </section>

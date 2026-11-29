@@ -26,7 +26,15 @@ describe("data age", () => {
 
 describe("PlanHeader", () => {
   it("leaves out the plan's age when it was saved before ages were kept", () => {
-    render(<PlanHeader workspace={makeWorkspace()} now={NOW} />);
+    const { intake, plan } = makeWorkspace();
+    render(
+      <PlanHeader
+        placeLabel={intake.place.label}
+        headline={plan.headline}
+        overview={plan.overview}
+        planWrittenAt={undefined}
+      />,
+    );
 
     expect(screen.queryByText(/Plan written/u)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit household details" })).toBeVisible();

@@ -27,7 +27,7 @@ export const IndoorHacks = ({ hacks, committed, onToggle }: IndoorHacksProps): R
           <span className={badgeClass("brand")}>{COST_LABELS[hack.cost]}</span>
           <span className={badgeClass("brand")}>Effort: {hack.effort}</span>
           <span className={badgeClass(hack.impact === "high" ? "success" : "brand")}>
-            Impact: {hack.impact}
+            AI-rated impact: {hack.impact}
           </span>
         </p>
         <ol className="list-decimal pl-5 text-sm">

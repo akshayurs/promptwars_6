@@ -28,14 +28,16 @@ describe("ErrorSummary", () => {
       "href",
       "#intake-household-adults",
     );
-    expect(screen.getByRole("link", { name: "One way (km): Enter distance" })).toHaveAttribute(
-      "href",
-      "#intake-travel-commuteKm",
-    );
-    expect(screen.getByRole("link", { name: "Too long" })).toHaveAttribute(
-      "href",
-      "#intake-place-label",
-    );
+    expect(
+      screen.getByRole("link", { name: "Commute, one way (km): Enter distance" }),
+    ).toHaveAttribute("href", "#intake-travel-commuteKm");
+  });
+
+  it("lists an issue no field shows as plain text, never a dead link", () => {
+    render(<ErrorSummary errors={{ "place.label": "Too long" }} message="" />);
+
+    expect(screen.getByText("Too long")).toBeVisible();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("forwards its ref so the form can move focus to it", () => {

@@ -56,7 +56,6 @@ type SearchRowProps = {
 
 const SearchRow = ({ error, busy, onSearch }: SearchRowProps): ReactElement => {
   const [query, setQuery] = useState("");
-  const canSearch = query.trim().length >= LIMITS.minQueryChars;
   // A too-short search still runs so the status region can say why nothing happened.
   const runSearch = (): void => {
     onSearch(query.trim());
@@ -84,13 +83,7 @@ const SearchRow = ({ error, busy, onSearch }: SearchRowProps): ReactElement => {
           {...(error === undefined ? {} : { error })}
         />
       </div>
-      <Button
-        variant="secondary"
-        onClick={runSearch}
-        busy={busy}
-        busyLabel="Searching…"
-        aria-disabled={!canSearch}
-      >
+      <Button variant="secondary" onClick={runSearch} busy={busy} busyLabel="Searching…">
         Search
       </Button>
     </div>

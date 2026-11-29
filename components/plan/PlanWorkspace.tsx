@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, type ReactElement } from "react";
+import { useCallback, useMemo, useRef, type ReactElement, type RefObject } from "react";
 
 import { PageHeading } from "@/components/PageHeading";
 import { AirFreshness } from "@/components/plan/AirFreshness";
 import { AirNowCard } from "@/components/plan/AirNowCard";
-import { ageText } from "@/components/plan/freshness";
 import { ImpactTally } from "@/components/plan/ImpactTally";
 import { PlanHeader } from "@/components/plan/PlanHeader";
 import { PlanTabs } from "@/components/plan/PlanTabs";
@@ -17,7 +16,6 @@ import { Button } from "@/components/ui/Button";
 import { RefreshIcon } from "@/components/ui/Icons";
 import { PlanSkeleton } from "@/components/ui/LoadingPlaceholder";
 import { TEXT_LINK } from "@/components/ui/styles";
-import { useNow } from "@/components/useNow";
 import { useWorkspace } from "@/components/useWorkspace";
 import { summarizeAir } from "@/lib/air/describe";
 import type { StoredWorkspace } from "@/lib/schema/workspace";
@@ -25,9 +23,16 @@ import type { WorkspaceAction } from "@/lib/workspace";
 
 type PlanViewProps = { workspace: StoredWorkspace; dispatch: (action: WorkspaceAction) => void };
 
-const RefreshAir = ({ refresh }: { refresh: AirRefresh }): ReactElement => (
+const RefreshAir = ({
+  refresh,
+  buttonRef,
+}: {
+  refresh: AirRefresh;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+}): ReactElement => (
   <div className="flex flex-col items-start gap-1 sm:items-end">
     <Button
+      ref={buttonRef}
       variant="secondary"
       busy={refresh.pending.busy}
       busyLabel="Refreshing…"
@@ -42,11 +47,12 @@ const RefreshAir = ({ refresh }: { refresh: AirRefresh }): ReactElement => (
 );
 
 const PlanView = ({ workspace, dispatch }: PlanViewProps): ReactElement => {
-  const now = useNow();
+  const { plan, air, intake } = workspace;
   const refresh = useAirRefresh(workspace, dispatch);
-  // Derived once per data change and shared, not rebuilt by every child on every render.
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  // Derived once per data change and shared; the memoised panels get only what they show.
   const committed = useMemo(() => new Set(workspace.commitments), [workspace.commitments]);
-  const summary = useMemo(() => summarizeAir(workspace.air), [workspace.air]);
+  const summary = useMemo(() => summarizeAir(air), [air]);
   const toggle = useCallback(
     (id: string) => {
       dispatch({ type: "toggleCommitment", id });
@@ -55,19 +61,34 @@ const PlanView = ({ workspace, dispatch }: PlanViewProps): ReactElement => {
   );
   return (
     <div className="flex flex-col gap-6">
-      <PlanHeader workspace={workspace} now={now} />
-      <AirFreshness workspace={workspace} refresh={refresh} now={now} />
+      <PlanHeader
+        placeLabel={intake.place.label}
+        headline={plan.headline}
+        overview={plan.overview}
+        planWrittenAt={workspace.planWrittenAt}
+      />
+      <AirFreshness
+        fetchedAt={air.fetchedAt}
+        planWrittenAt={workspace.planWrittenAt}
+        refresh={refresh}
+        refreshButton={refreshButton}
+      />
       <AirNowCard
-        air={workspace.air}
+        air={air}
         summary={summary}
-        updated={`Updated ${ageText(workspace.air.fetchedAt, now)}`}
-        actions={<RefreshAir refresh={refresh} />}
+        actions={<RefreshAir refresh={refresh} buttonRef={refreshButton} />}
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <PlanTabs workspace={workspace} committed={committed} onToggle={toggle} />
+        <PlanTabs plan={plan} air={air} intake={intake} committed={committed} onToggle={toggle} />
         <div className="flex flex-col gap-6">
-          <ImpactTally plan={workspace.plan} committed={committed} />
-          <RefinePanel workspace={workspace} summary={summary} dispatch={dispatch} />
+          <ImpactTally plan={plan} committed={committed} />
+          <RefinePanel
+            intake={intake}
+            plan={plan}
+            canUndo={workspace.previous !== null}
+            summary={summary}
+            dispatch={dispatch}
+          />
         </div>
       </div>
     </div>

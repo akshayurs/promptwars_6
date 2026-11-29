@@ -1,9 +1,14 @@
 import { memo, type ComponentType, type MemoExoticComponent } from "react";
 
-import type { FieldIssues } from "@/lib/client";
-import { FIELD_PATHS, fieldId, type EditableKey, type IntakeFormValues } from "@/lib/intakeForm";
+import {
+  FIELD_PATHS,
+  fieldId,
+  type EditableKey,
+  type FieldIssues,
+  type IntakeFormValues,
+} from "@/lib/intakeForm";
 
-import { FIELD_LABELS } from "./fieldLabels";
+import { FIELD_HINTS, FIELD_LABELS } from "./fieldLabels";
 
 export type SetValue = <K extends keyof IntakeFormValues>(
   key: K,
@@ -12,14 +17,22 @@ export type SetValue = <K extends keyof IntakeFormValues>(
 
 export type FieldGroupProps = { values: IntakeFormValues; errors: FieldIssues; setValue: SetValue };
 
-/** The id, label and error shared by every control bound to one form value. */
-export const bind = (
-  key: EditableKey,
-  errors: FieldIssues,
-): { id: string; label: string; error?: string } => {
+type Bound = { id: string; label: string; hint?: string; error?: string };
+
+/**
+ * The id, label, range hint and error of the control bound to one form value; `extraHint` comes
+ * before the range.
+ */
+export const bind = (key: EditableKey, errors: FieldIssues, extraHint?: string): Bound => {
   const path = FIELD_PATHS[key];
   const error = errors[path];
-  return { id: fieldId(path), label: FIELD_LABELS[key], ...(error === undefined ? {} : { error }) };
+  const hint = [extraHint, FIELD_HINTS[key]].filter(Boolean).join(" ");
+  return {
+    id: fieldId(path),
+    label: FIELD_LABELS[key],
+    ...(hint === "" ? {} : { hint }),
+    ...(error === undefined ? {} : { error }),
+  };
 };
 
 /**
